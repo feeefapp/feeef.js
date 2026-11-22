@@ -1323,17 +1323,14 @@ export interface WebhooksIntegration {
 }
 
 /**
- * Payment method configuration (includes sensitive data like API keys)
+ * Store payment method: `cod` or `cloud` (online through the store's Feeef Cloud
+ * project). Provider credentials live in Feeef Cloud, never on the store.
  */
 export interface PaymentMethodConfig {
-  id: string // Slug identifier (e.g., 'chargily', 'paypal')
-  name: string // Display name (e.g., 'Chargily Pay', 'PayPal')
+  id: 'cod' | 'cloud' | (string & {})
+  name: string
   active: boolean
-  // Method-specific configuration
-  apiKey?: string // For Chargily
-  clientId?: string // For PayPal, Stripe, etc.
-  clientSecret?: string // For PayPal, Stripe, etc.
-  [key: string]: any // Allow other method-specific fields
+  metadata?: Record<string, any> | null
 }
 
 /**

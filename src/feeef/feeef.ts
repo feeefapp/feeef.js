@@ -9,6 +9,7 @@ import { UserRepository } from './repositories/users.js'
 import { AppRepository } from './repositories/apps.js'
 import { OAuthRepository } from './repositories/oauth.js'
 import { CloudWalletRepository } from './repositories/cloud_wallet.js'
+import { StoreCloudPaymentsRepository } from './repositories/store_cloud_payments.js'
 import { PromoRepository } from './repositories/promos.js'
 import { TransferRepository } from './repositories/transfers.js'
 import { CategoryRepository } from './repositories/categories.js'
@@ -151,6 +152,12 @@ export class FeeeF {
   cloudWallet: CloudWalletRepository
 
   /**
+   * Store online payments through the merchant's Feeef Cloud project (OAuth link,
+   * provider connections, checkout list).
+   */
+  storeCloudPayments: StoreCloudPaymentsRepository
+
+  /**
    * The repository for managing transfers.
    */
   transfers: TransferRepository
@@ -271,6 +278,7 @@ export class FeeeF {
     this.orders = new OrderRepository(this.client)
     this.ordersV1 = new OrdersV1Repository(this.client)
     this.cloudWallet = new CloudWalletRepository(this.client)
+    this.storeCloudPayments = new StoreCloudPaymentsRepository(this.client)
     this.transfers = new TransferRepository(this.client)
     this.promos = new PromoRepository(this.client)
     this.categories = new CategoryRepository(this.client)
