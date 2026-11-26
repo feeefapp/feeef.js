@@ -5,8 +5,9 @@ import { type CityEntity } from '../../core/entities/city.js'
 /**
  * Repository for managing City entities.
  * Cities have composite keys (countryCode + stateCode + name) and are nested under states.
+ * Read-only: Feeef Cloud owns geography; DZ `shippingCity` is the Cloud city name key.
  */
-export class CityRepository extends ModelRepository<CityEntity, any, any> {
+export class CityRepository extends ModelRepository<CityEntity, never, never> {
   /**
    * Constructs a new CityRepository instance.
    * @param client The AxiosInstance used for making HTTP requests.
@@ -86,71 +87,6 @@ export class CityRepository extends ModelRepository<CityEntity, any, any> {
   }
 
   /**
-   * Creates a new city (nested under country/state).
-   * @param countryCode - The country code.
-   * @param stateCode - The state code.
-   * @param data - The city data.
-   * @param params - Optional query parameters.
-   * @returns A Promise that resolves to the created City entity.
-   */
-  async createByState(
-    countryCode: string,
-    stateCode: string,
-    data: any,
-    params?: Record<string, any>
-  ): Promise<CityEntity> {
-    const res = await this.client.post(
-      `/countries/${countryCode}/states/${stateCode}/cities`,
-      data,
-      { params }
-    )
-    return res.data
-  }
-
-  /**
-   * Updates a city (nested under country/state).
-   * @param countryCode - The country code.
-   * @param stateCode - The state code.
-   * @param cityName - The city name.
-   * @param data - The update data.
-   * @param params - Optional query parameters.
-   * @returns A Promise that resolves to the updated City entity.
-   */
-  async updateByState(
-    countryCode: string,
-    stateCode: string,
-    cityName: string,
-    data: any,
-    params?: Record<string, any>
-  ): Promise<CityEntity> {
-    const res = await this.client.put(
-      `/countries/${countryCode}/states/${stateCode}/cities/${cityName}`,
-      data,
-      { params }
-    )
-    return res.data
-  }
-
-  /**
-   * Deletes a city (nested under country/state).
-   * @param countryCode - The country code.
-   * @param stateCode - The state code.
-   * @param cityName - The city name.
-   * @param params - Optional query parameters.
-   * @returns A Promise that resolves when the city is deleted.
-   */
-  async deleteByState(
-    countryCode: string,
-    stateCode: string,
-    cityName: string,
-    params?: Record<string, any>
-  ): Promise<void> {
-    await this.client.delete(`/countries/${countryCode}/states/${stateCode}/cities/${cityName}`, {
-      params,
-    })
-  }
-
-  /**
    * Searches cities by name (autocomplete).
    * @param query - The search query.
    * @param options - Optional filters (countryCode, stateCode).
@@ -166,5 +102,20 @@ export class CityRepository extends ModelRepository<CityEntity, any, any> {
 
     const res = await this.client.get('/cities/search', { params })
     return res.data
+  }
+
+  /** Geography is read-only (Feeef Cloud owns it). */
+  override async create(): Promise<CityEntity> {
+    throw new Error('Cities are read-only')
+  }
+
+  /** Geography is read-only (Feeef Cloud owns it). */
+  override async update(): Promise<CityEntity> {
+    throw new Error('Cities are read-only')
+  }
+
+  /** Geography is read-only (Feeef Cloud owns it). */
+  override async delete(): Promise<void> {
+    throw new Error('Cities are read-only')
   }
 }

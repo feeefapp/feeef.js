@@ -17,8 +17,6 @@ import { CountryRepository } from './repositories/countries.js'
 import { StateRepository } from './repositories/states.js'
 import { CityRepository } from './repositories/cities.js'
 import { CurrencyRepository } from './repositories/currencies.js'
-import { ShippingPriceRepository } from './repositories/shipping_prices.js'
-import { ShippingMethodRepository } from './repositories/shipping_methods.js'
 import { FeedbackRepository } from './repositories/feedbacks.js'
 import { InventoryRepository } from './repositories/inventory.js'
 import { FinanceRepository } from './repositories/finance.js'
@@ -193,16 +191,6 @@ export class FeeeF {
   currencies: CurrencyRepository
 
   /**
-   * The repository for managing shipping prices.
-   */
-  shippingPrices: ShippingPriceRepository
-
-  /**
-   * The repository for managing shipping methods.
-   */
-  shippingMethods: ShippingMethodRepository
-
-  /**
    * The repository for managing feedbacks.
    */
   feedbacks: FeedbackRepository
@@ -286,8 +274,6 @@ export class FeeeF {
     this.states = new StateRepository(this.client)
     this.cities = new CityRepository(this.client)
     this.currencies = new CurrencyRepository(this.client)
-    this.shippingPrices = new ShippingPriceRepository(this.client)
-    this.shippingMethods = new ShippingMethodRepository(this.client)
     this.feedbacks = new FeedbackRepository(this.client)
     this.inventory = new InventoryRepository(this.client)
     this.finance = new FinanceRepository(this.client)

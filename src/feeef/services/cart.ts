@@ -7,17 +7,6 @@ import {
   resolveForcedProductOffer,
   resolveInitialProductOffer,
 } from '../../core/entities/product_offer_policy.js'
-import {
-  type ShippingMethodEntity,
-  ShippingMethodPolicy,
-  ShippingMethodStatus,
-} from '../../core/entities/shipping_method.js'
-import {
-  type ShippingPriceEntity,
-  type ShippingPriceType,
-  getShippingPrice as getShippingPriceHelper,
-  getAvailableShippingTypes as getAvailableShippingTypesHelper,
-} from '../../core/entities/shipping_price.js'
 import { type StoreEntity } from '../../core/entities/store.js'
 import { NotifiableService } from './service.js'
 
@@ -33,15 +22,12 @@ export interface CartItem {
 }
 
 /**
- * Cart shipping types (order `ShippingType`, distinct from {@link ShippingPriceType} keys).
- * - `home`: deliver to the customer's address (price key `home`).
- * - `pickup`: stopdesk / carrier relay office — customer collects there (price key `desk`).
- * - `store`: merchant store branch pickup (price key `pickup`).
- */
-// export type CartShippingTypes = 'pickup' | 'home' | 'store'
-
-/**
  * Interface for a shipping address.
+ *
+ * Shipping types (order `ShippingType`): `home` delivers to the address,
+ * `pickup` is a carrier stopdesk / relay office, `store` is a merchant branch.
+ * For DZ, `state` is the Feeef Cloud state code (e.g. `"16"`) and `city` the
+ * Cloud city name key — never positional indexes.
  */
 export interface CartShippingAddress {
   name: string | null
@@ -58,9 +44,7 @@ export interface CartShippingAddress {
  */
 export class CartService extends NotifiableService {
   private items: CartItem[] = [] // Array to support multiple items with same product but different variants
-  private shippingMethod: ShippingMethodEntity | null = null
-  private shippingPrice: ShippingPriceEntity | null = null // New shipping price system
-  private store: StoreEntity | null = null // Store entity for accessing shippingFeeId
+  private store: StoreEntity | null = null
   private shippingAddress: CartShippingAddress = {
     name: null,
     phone: null,
@@ -222,20 +206,6 @@ export class CartService extends NotifiableService {
    */
   updateShippingAddress(address: Partial<CartShippingAddress>, notify = true): void {
     this.shippingAddress = { ...this.shippingAddress, ...address }
-    this.cachedSubtotal = null
-    if (notify) {
-      this.notify()
-    }
-  }
-
-  /**
-   * Update shipping method.
-   * @param method - a partial shipping method to update.
-   */
-  updateShippingMethod(method: Partial<ShippingMethodEntity>, notify = true): void {
-    if (!this.shippingMethod) return
-
-    this.shippingMethod = { ...this.shippingMethod, ...method }
     this.cachedSubtotal = null
     if (notify) {
       this.notify()
@@ -525,62 +495,6 @@ export class CartService extends NotifiableService {
   }
 
   /**
-   * Sets the shipping method.
-   * @param method - Either a store or a shipping method.
-   */
-  setShippingMethod(method: ShippingMethodEntity | StoreEntity, notify = true): void {
-    const store = (method as StoreEntity)?.defaultShippingRates ? (method as StoreEntity) : null
-    const shippingMethod = (method as ShippingMethodEntity)?.rates
-      ? (method as ShippingMethodEntity)
-      : null
-
-    if (store) {
-      this.store = store
-      this.shippingMethod = {
-        id: store.id,
-        name: store.name,
-        description: store.description,
-        logoUrl: store.logoUrl,
-        ondarkLogoUrl: store.ondarkLogoUrl,
-        price: 0,
-        forks: 0,
-        sourceId: store.id,
-        storeId: store.id,
-        rates: store.defaultShippingRates,
-        status: ShippingMethodStatus.published,
-        policy: ShippingMethodPolicy.public,
-        verifiedAt: null,
-        createdAt: null,
-        updatedAt: null,
-        orders: [],
-        source: null,
-      }
-      if (notify) {
-        this.notify()
-      }
-    } else if (shippingMethod) {
-      this.shippingMethod = shippingMethod
-      if (notify) {
-        this.notify()
-      }
-    } else {
-      throw new Error('Invalid shipping method')
-    }
-  }
-
-  /**
-   * Sets the shipping price (new system).
-   * @param shippingPrice - The shipping price entity.
-   * @param notify - Whether to notify listeners.
-   */
-  setShippingPrice(shippingPrice: ShippingPriceEntity | null, notify = true): void {
-    this.shippingPrice = shippingPrice
-    if (notify) {
-      this.notify()
-    }
-  }
-
-  /**
    * Sets the store entity.
    * @param store - The store entity.
    * @param notify - Whether to notify listeners.
@@ -593,302 +507,11 @@ export class CartService extends NotifiableService {
   }
 
   /**
-   * Maps ShippingType enum to ShippingPriceType string.
-   * @param shippingType - The shipping type enum.
-   * @returns The corresponding shipping price type.
+   * The store set with {@link CartService.setStore} (e.g. for a Cloud quote
+   * controller resolving the store's `shippingFeeId`).
    */
-  /** Maps order ShippingType to shipping price key. store = pickup (from store), pickup = desk (from relay/desk). */
-  private mapShippingTypeToPriceType(shippingType: ShippingType): ShippingPriceType {
-    switch (shippingType) {
-      case ShippingType.home:
-        return 'home'
-      case ShippingType.pickup:
-        return 'desk'
-      case ShippingType.store:
-        return 'pickup'
-      default:
-        return 'home'
-    }
-  }
-
-  /**
-   * Resolves shipping price using the priority chain.
-   * Priority: 1. Product shippingFeeId, 2. Store shippingFeeId, 3. Product shippingMethodId, 4. Store defaultShippingRates
-   *
-   * Note: Shipping prices must be loaded and set via setShippingPrice() for the new system to work.
-   * If shipping prices are not loaded, the method falls back to the legacy system.
-   *
-   * @param countryCode - ISO 3166-1 alpha-2 country code (optional, required for new system)
-   * @param stateCode - State/province code
-   * @param shippingType - The shipping type
-   * @returns The shipping price or null if not available
-   */
-
-  /** Cloud Parcel shipping fee (`ca_…` | `unassigned`) — quoted server-side, not via shipping_prices. */
-  private isCloudShippingFeeId(id: string | null | undefined): boolean {
-    // Inline match of `isCloudShippingFeeId` from utils — keep cart free of a
-    // hard import cycle with the package barrel in some bundlers.
-    return (
-      typeof id === 'string' && (id === 'unassigned' || (id.startsWith('ca_') && id.length >= 6))
-    )
-  }
-
-  private resolveShippingPrice(
-    countryCode: string | undefined,
-    stateCode: string,
-    shippingType: ShippingType
-  ): number | null {
-    if (!stateCode) return null
-
-    const priceType = this.mapShippingTypeToPriceType(shippingType)
-
-    // Collect all products (items + currentItem if not in items)
-    const allProducts = [...this.items]
-    if (this.currentItem && !this.hasItem(this.currentItem)) {
-      allProducts.push(this.currentItem)
-    }
-
-    console.log('[resolveShippingPrice]', {
-      countryCode,
-      stateCode,
-      shippingType,
-      priceType,
-      hasShippingPrice: !!this.shippingPrice,
-      shippingPriceId: this.shippingPrice?.id,
-      allProductsCount: allProducts.length,
-    })
-
-    // 1. Try product-specific ShippingPrice (new system) - HIGHEST PRIORITY
-    // Check if all products have the same shippingPriceId
-    if (countryCode && this.shippingPrice) {
-      const productShippingFeeIds = allProducts
-        .map((item) => item.product.shippingFeeId)
-        .filter((id): id is string => id !== null && !this.isCloudShippingFeeId(id))
-
-      console.log('[resolveShippingPrice] Product shippingFeeIds:', productShippingFeeIds)
-
-      if (productShippingFeeIds.length > 0) {
-        // Check if all products have the same shippingPriceId
-        const uniqueIds = new Set(productShippingFeeIds)
-        if (uniqueIds.size === 1 && this.shippingPrice.id === productShippingFeeIds[0]) {
-          console.log(
-            '[resolveShippingPrice] Using product shippingFeeId:',
-            productShippingFeeIds[0]
-          )
-          const price = getShippingPriceHelper(
-            this.shippingPrice.prices,
-            countryCode,
-            stateCode,
-            priceType
-          )
-          console.log('[resolveShippingPrice] Product price result:', price)
-          if (price !== null) {
-            return price
-          }
-          // If product has shippingPriceId but no rate for this location, fall through
-        }
-      }
-    }
-
-    // 2. Try store shippingFeeId (new system)
-    if (
-      countryCode &&
-      this.store?.shippingFeeId &&
-      !this.isCloudShippingFeeId(this.store.shippingFeeId) &&
-      this.shippingPrice &&
-      this.shippingPrice.id === this.store.shippingFeeId
-    ) {
-      console.log('[resolveShippingPrice] Using store shippingFeeId:', this.store.shippingFeeId)
-      const price = getShippingPriceHelper(
-        this.shippingPrice.prices,
-        countryCode,
-        stateCode,
-        priceType
-      )
-      console.log('[resolveShippingPrice] Store price result:', price)
-      if (price !== null) {
-        return price
-      }
-      // If store has shippingPriceId but no rate for this location, fall through
-    }
-
-    // 3. Try product-specific ShippingMethod (legacy)
-    // Check if all products have the same shippingMethodId
-    const productShippingMethodIds = allProducts
-      .map((item) => item.product.shippingMethodId)
-      .filter((id): id is string => id !== null)
-
-    if (productShippingMethodIds.length > 0) {
-      const uniqueIds = new Set(productShippingMethodIds)
-      if (
-        uniqueIds.size === 1 &&
-        this.shippingMethod &&
-        this.shippingMethod.id === productShippingMethodIds[0]
-      ) {
-        const legacyPrice = this.getShippingPriceForTypeLegacy(shippingType)
-        if (legacyPrice !== null) {
-          return legacyPrice
-        }
-      }
-    }
-
-    // 4. Fall back to store.defaultShippingRates (legacy)
-    if (this.shippingMethod?.rates) {
-      console.log('[resolveShippingPrice] Falling back to legacy system')
-      const legacyPrice = this.getShippingPriceForTypeLegacy(shippingType)
-      console.log('[resolveShippingPrice] Legacy price result:', legacyPrice)
-      return legacyPrice
-    }
-
-    console.log('[resolveShippingPrice] No shipping price found, returning null')
-    return null
-  }
-
-  /**
-   * Gets shipping price using legacy system (array-based rates).
-   * @param type - The shipping type
-   * @returns The shipping price or null if not available
-   */
-  private getShippingPriceForTypeLegacy(type: ShippingType): number | null {
-    if (!this.shippingMethod?.rates || !this.shippingAddress.state) return null
-
-    const stateIndex = Number.parseInt(this.shippingAddress.state, 10) - 1
-    const rates = this.shippingMethod.rates[stateIndex]
-
-    if (!rates) return null
-
-    switch (type) {
-      case ShippingType.pickup:
-        return rates[0]
-      case ShippingType.home:
-        return rates[1]
-      case ShippingType.store:
-        return rates[2]
-      default:
-        return null
-    }
-  }
-
-  /**
-   * Retrieves the available shipping types using the priority chain.
-   * Priority: 1. Product shippingFeeId, 2. Store shippingFeeId, 3. Product shippingMethodId, 4. Store defaultShippingRates
-   *
-   * Note: Shipping prices must be loaded and set via setShippingPrice() for the new system to work.
-   * If shipping prices are not loaded, the method falls back to the legacy system.
-   * In the new system: price key "desk" → ShippingType.pickup, price key "pickup" → ShippingType.store.
-   *
-   * @returns An array of available shipping types. With prices e.g. { desk: 550, home: 800, pickup: null }, returns [home, pickup].
-   */
-  getAvailableShippingTypes(): ShippingType[] {
-    if (!this.shippingAddress.state) return []
-
-    // Get country code from shipping address first, then store config
-    // If shippingAddress.country is 'dz' (lowercase), it means legacy system
-    let countryCode: string | undefined
-    if (this.shippingAddress.country && this.shippingAddress.country.toLowerCase() !== 'dz') {
-      countryCode = this.shippingAddress.country.toUpperCase()
-    } else if (this.store?.configs?.selectedCountry) {
-      countryCode = this.store.configs.selectedCountry.toUpperCase()
-    } else {
-      // No country configured - use legacy system
-      countryCode = undefined
-    }
-
-    // Collect all products (items + currentItem if not in items)
-    const allProducts = [...this.items]
-    if (this.currentItem && !this.hasItem(this.currentItem)) {
-      allProducts.push(this.currentItem)
-    }
-
-    // 1. Try product-specific ShippingPrice (new system) - only if countryCode is available
-    if (countryCode && this.shippingPrice) {
-      const productShippingFeeIds = allProducts
-        .map((item) => item.product.shippingFeeId)
-        .filter((id): id is string => id !== null && !this.isCloudShippingFeeId(id))
-
-      if (productShippingFeeIds.length > 0) {
-        const uniqueIds = new Set(productShippingFeeIds)
-        if (uniqueIds.size === 1 && this.shippingPrice.id === productShippingFeeIds[0]) {
-          const available = getAvailableShippingTypesHelper(
-            this.shippingPrice.prices,
-            countryCode,
-            this.shippingAddress.state
-          )
-          if (available.length > 0) {
-            return available.map((a) => {
-              switch (a.type) {
-                case 'home':
-                  return ShippingType.home
-                case 'desk':
-                  return ShippingType.pickup
-                case 'pickup':
-                  return ShippingType.store
-                default:
-                  return ShippingType.home
-              }
-            })
-          }
-          // If product has shippingPriceId but no rate for this location, fall through
-        }
-      }
-    }
-
-    // 2. Try store shippingFeeId (new system)
-    if (
-      countryCode &&
-      this.store?.shippingFeeId &&
-      !this.isCloudShippingFeeId(this.store.shippingFeeId) &&
-      this.shippingPrice &&
-      this.shippingPrice.id === this.store.shippingFeeId
-    ) {
-      const available = getAvailableShippingTypesHelper(
-        this.shippingPrice.prices,
-        countryCode,
-        this.shippingAddress.state
-      )
-      if (available.length > 0) {
-        return available.map((a) => {
-          switch (a.type) {
-            case 'home':
-              return ShippingType.home
-            case 'desk':
-              return ShippingType.pickup
-            case 'pickup':
-              return ShippingType.store
-            default:
-              return ShippingType.home
-          }
-        })
-      }
-      // If store has shippingPriceId but no rate for this location, fall through
-    }
-
-    // 3. Fall back to legacy system
-    if (!this.shippingMethod?.rates) return []
-
-    const state = Number.parseInt(this.shippingAddress.state, 10)
-    const stateRates = this.shippingMethod.rates[state - 1]
-
-    if (!stateRates) return []
-
-    const availableTypes: ShippingType[] = []
-
-    if (stateRates[0] !== null && stateRates[0] !== undefined)
-      availableTypes.push(ShippingType.pickup)
-    if (stateRates[1] !== null && stateRates[1] !== undefined)
-      availableTypes.push(ShippingType.home)
-    if (stateRates[2] !== null && stateRates[2] !== undefined)
-      availableTypes.push(ShippingType.store)
-
-    return availableTypes
-  }
-
-  /**
-   * Retrieves the current shipping method.
-   * @returns The shipping method or null.
-   */
-  getShippingMethod(): ShippingMethodEntity | null {
-    return this.shippingMethod
+  getStore(): StoreEntity | null {
+    return this.store
   }
 
   /**
@@ -917,98 +540,46 @@ export class CartService extends NotifiableService {
   }
 
   /**
-   * Calculates the shipping price based on the address and shipping method.
-   * @returns The shipping price or 0 if not applicable.
+   * Shipping types offered for the current address.
+   *
+   * Shipping prices come only from Feeef Cloud (`ff.orders.quoteShipping` /
+   * `ff.orders.calculate`); the cart holds no rate table, so this base
+   * implementation returns `[]`. Callers that quote Cloud fees override it on
+   * the instance (or a subclass) to expose the types they priced.
+   */
+  getAvailableShippingTypes(): ShippingType[] {
+    return []
+  }
+
+  /**
+   * Shipping fee for the current address and type, or `0` when none is known.
+   *
+   * Free-shipping offers return `0`. Otherwise this delegates to
+   * {@link CartService.getShippingPriceForType} for the address type, so an
+   * override of either method (e.g. a Cloud quote controller) feeds totals.
    */
   getShippingPrice(): number {
-    // Collect all items (items + currentItem if not in items)
     const allItems = [...this.items]
     if (this.currentItem && !this.hasItem(this.currentItem)) {
       allItems.push(this.currentItem)
     }
-
-    // if at least one item have freeShipping offer return 0
     for (const item of allItems) {
       if (item.offer?.freeShipping) return 0
     }
-
-    // if no shipping method is set, return 0
-    if (!this.shippingMethod) return 0
-
-    // if no shipping address is set, return the shipping method price
-    if (!this.shippingAddress.state) return this.shippingMethod.price ?? 0
-
-    // avalable shipping types
-    const shippings = this.getAvailableShippingTypes()
-
-    const currentOne = this.getShippingPriceForType(this.shippingAddress.type)
-    if (currentOne !== null) {
-      return currentOne
-    }
-
-    for (const type of shippings) {
-      const price = this.getShippingPriceForType(type)
-      if (price !== null) {
-        return price
-      }
-    }
-
-    return 0
+    if (!this.shippingAddress.state) return 0
+    return this.getShippingPriceForType(this.shippingAddress.type) ?? 0
   }
 
   /**
-   * Gets the shipping price for a specific shipping type using the priority chain.
-   * Priority: 1. Product shippingFeeId, 2. Store shippingFeeId, 3. Product shippingMethodId, 4. Store defaultShippingRates
-   * @param type - The shipping type to check (pickup, home, store)
-   * @returns The shipping price for the specified type, or null if not available
+   * Shipping fee for one type at the current address, or `null` when unknown.
+   *
+   * Base implementation returns `null`: prices come from Feeef Cloud quotes
+   * (`ff.orders.quoteShipping`), which callers install by overriding this
+   * method and {@link CartService.getShippingPrice} on the cart instance.
+   * @param _type - The shipping type to price.
    */
-  getShippingPriceForType(type: ShippingType): number | null {
-    if (!this.shippingAddress.state) {
-      console.log('[getShippingPriceForType] No state, returning null')
-      return null
-    }
-
-    // Get country code from shipping address first, then store config, then default to 'DZ'
-    // Convert to uppercase to match shipping price data format
-    // If shippingAddress.country is 'dz' (lowercase), it means legacy system
-    let countryCode: string | undefined
-    if (this.shippingAddress.country && this.shippingAddress.country.toLowerCase() !== 'dz') {
-      countryCode = this.shippingAddress.country.toUpperCase()
-    } else if (this.store?.configs?.selectedCountry) {
-      countryCode = this.store.configs.selectedCountry.toUpperCase()
-    } else {
-      // No country configured - use legacy system
-      countryCode = undefined
-    }
-
-    console.log('[getShippingPriceForType]', {
-      type,
-      state: this.shippingAddress.state,
-      country: this.shippingAddress.country,
-      countryCode,
-      storeSelectedCountry: this.store?.configs?.selectedCountry,
-      hasShippingPrice: !!this.shippingPrice,
-      shippingPriceId: this.shippingPrice?.id,
-    })
-
-    // Try new system first (requires countryCode)
-    if (countryCode) {
-      const newSystemPrice = this.resolveShippingPrice(
-        countryCode,
-        this.shippingAddress.state,
-        type
-      )
-      if (newSystemPrice !== null) {
-        console.log('[getShippingPriceForType] New system price:', newSystemPrice)
-        return newSystemPrice
-      }
-    }
-
-    // Fall back to legacy system
-    console.log('[getShippingPriceForType] Falling back to legacy system')
-    const legacyPrice = this.getShippingPriceForTypeLegacy(type)
-    console.log('[getShippingPriceForType] Legacy price:', legacyPrice)
-    return legacyPrice
+  getShippingPriceForType(_type: ShippingType): number | null {
+    return null
   }
 
   /**

@@ -5,8 +5,9 @@ import { type StateEntity } from '../../core/entities/state.js'
 /**
  * Repository for managing State entities.
  * States have composite keys (countryCode + code) and can be nested under countries.
+ * Read-only: Feeef Cloud owns geography; DZ `shippingState` is the Cloud state code (e.g. "16").
  */
-export class StateRepository extends ModelRepository<StateEntity, any, any> {
+export class StateRepository extends ModelRepository<StateEntity, never, never> {
   /**
    * Constructs a new StateRepository instance.
    * @param client The AxiosInstance used for making HTTP requests.
@@ -72,54 +73,18 @@ export class StateRepository extends ModelRepository<StateEntity, any, any> {
     return res.data
   }
 
-  /**
-   * Creates a new state (nested under country).
-   * @param countryCode - The country code.
-   * @param data - The state data.
-   * @param params - Optional query parameters.
-   * @returns A Promise that resolves to the created State entity.
-   */
-  async createByCountry(
-    countryCode: string,
-    data: any,
-    params?: Record<string, any>
-  ): Promise<StateEntity> {
-    const res = await this.client.post(`/countries/${countryCode}/states`, data, { params })
-    return res.data
+  /** Geography is read-only (Feeef Cloud owns it). */
+  override async create(): Promise<StateEntity> {
+    throw new Error('States are read-only')
   }
 
-  /**
-   * Updates a state (nested under country).
-   * @param countryCode - The country code.
-   * @param stateCode - The state code.
-   * @param data - The update data.
-   * @param params - Optional query parameters.
-   * @returns A Promise that resolves to the updated State entity.
-   */
-  async updateByCountry(
-    countryCode: string,
-    stateCode: string,
-    data: any,
-    params?: Record<string, any>
-  ): Promise<StateEntity> {
-    const res = await this.client.put(`/countries/${countryCode}/states/${stateCode}`, data, {
-      params,
-    })
-    return res.data
+  /** Geography is read-only (Feeef Cloud owns it). */
+  override async update(): Promise<StateEntity> {
+    throw new Error('States are read-only')
   }
 
-  /**
-   * Deletes a state (nested under country).
-   * @param countryCode - The country code.
-   * @param stateCode - The state code.
-   * @param params - Optional query parameters.
-   * @returns A Promise that resolves when the state is deleted.
-   */
-  async deleteByCountry(
-    countryCode: string,
-    stateCode: string,
-    params?: Record<string, any>
-  ): Promise<void> {
-    await this.client.delete(`/countries/${countryCode}/states/${stateCode}`, { params })
+  /** Geography is read-only (Feeef Cloud owns it). */
+  override async delete(): Promise<void> {
+    throw new Error('States are read-only')
   }
 }

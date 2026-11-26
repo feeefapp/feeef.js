@@ -32,26 +32,20 @@ This document describes the implementation of Countries, States, and Cities repo
 ### ✅ Repositories Created
 
 1. **CountryRepository** (`src/feeef/repositories/countries.ts`)
-   - Standard CRUD operations
+   - Read-only (`list`, `find`; `create`/`update`/`delete` throw — Feeef Cloud owns geography)
    - `findByCode(code)`: Find country by ISO code
 
 2. **StateRepository** (`src/feeef/repositories/states.ts`)
-   - Standard CRUD operations
+   - Read-only (`create`/`update`/`delete` throw)
    - `list(options?)`: List states with optional countryCode filter
    - `listByCountry(countryCode, options?)`: List states for a country (nested route)
    - `findByCode(countryCode, stateCode, params?)`: Find state by composite key
-   - `createByCountry(countryCode, data, params?)`: Create state (nested)
-   - `updateByCountry(countryCode, stateCode, data, params?)`: Update state (nested)
-   - `deleteByCountry(countryCode, stateCode, params?)`: Delete state (nested)
 
 3. **CityRepository** (`src/feeef/repositories/cities.ts`)
-   - Standard CRUD operations
+   - Read-only (`create`/`update`/`delete` throw)
    - `list(options?)`: List cities with optional countryCode/stateCode filters
    - `listByState(countryCode, stateCode, options?)`: List cities for a state (nested route)
    - `findByName(countryCode, stateCode, cityName, params?)`: Find city by composite key
-   - `createByState(countryCode, stateCode, data, params?)`: Create city (nested)
-   - `updateByState(countryCode, stateCode, cityName, data, params?)`: Update city (nested)
-   - `deleteByState(countryCode, stateCode, cityName, params?)`: Delete city (nested)
    - `search(query, options?)`: Search cities by name (autocomplete)
 
 ### ✅ Integration

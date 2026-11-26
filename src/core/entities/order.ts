@@ -51,7 +51,6 @@ export interface OrderEntity {
   shippingCity?: string | null
   shippingState?: string | null
   shippingCountry?: string | null
-  shippingMethodId?: string | null
   shippingType: ShippingType
   trackingCode: string | null
   paymentMethodId?: string | null
@@ -211,7 +210,6 @@ export interface OrderCreateInput {
   shippingState?: string
   shippingCountry?: string
   shippingType: ShippingType
-  shippingMethodId?: string
   paymentMethodId?: string
   items: OrderItemInput[]
   coupon?: string
@@ -256,7 +254,6 @@ export interface OrderUpdateInput {
   shippingState?: string
   shippingCountry?: string
   shippingType?: ShippingType
-  shippingMethodId?: string
   trackingCode?: string
   paymentMethodId?: string
   items?: OrderItemInput[]

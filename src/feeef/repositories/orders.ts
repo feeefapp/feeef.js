@@ -44,7 +44,6 @@ export interface SendOrderSchema {
   shippingState?: string
   shippingCountry?: string
   shippingType: ShippingType
-  shippingMethodId?: string
   shippingNote?: string
   paymentMethodId?: string
   items: GuestOrderItemSchema[]

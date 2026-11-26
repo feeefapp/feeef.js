@@ -1,5 +1,4 @@
 import { type EmbaddedCategory } from '../embadded/category.js'
-import { type ShippingMethodEntity } from './shipping_method.js'
 import { type GoogleSheetsColumn, type StoreEntity } from './store.js'
 import { pixelCheckoutEvents, type PixelEventPlatform, type PixelEvents } from './pixel_events.js'
 import { type CategoryEntity } from './category.js'
@@ -18,8 +17,6 @@ export interface ProductEntity {
   media: string[]
 
   storeId: string
-
-  shippingMethodId?: string | null
 
   /**
    * Cloud shipping fee override: `ca_…` or `unassigned`.
@@ -103,7 +100,6 @@ export interface ProductEntity {
 
   // relations
   store?: StoreEntity | null
-  shippingMethod?: ShippingMethodEntity | null
 }
 
 // function that generate public data from the integrations data
@@ -438,7 +434,6 @@ export interface ProductCreateInput {
   slug?: string
   photoUrl?: string
   media?: string[]
-  shippingMethodId?: string
   shippingFeeId?: string
   categoryId?: string
   category?: EmbaddedCategory
@@ -472,7 +467,6 @@ export interface ProductUpdateInput {
   slug?: string
   photoUrl?: string
   media?: string[]
-  shippingMethodId?: string
   shippingFeeId?: string
   categoryId?: string
   category?: EmbaddedCategory

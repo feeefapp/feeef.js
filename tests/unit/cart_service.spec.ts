@@ -1,15 +1,5 @@
 import { test } from '@japa/runner'
 import { type ProductEntity, ProductStatus, ProductType } from '../../src/core/entities/product.js'
-import {
-  type ShippingMethodEntity,
-  ShippingMethodStatus,
-  ShippingMethodPolicy,
-} from '../../src/core/entities/shipping_method.js'
-import {
-  type ShippingPriceEntity,
-  ShippingPriceStatus,
-} from '../../src/core/entities/shipping_price.js'
-import { type StoreEntity } from '../../src/core/entities/store.js'
 import { ShippingType } from '../../src/core/entities/order.js'
 import { type CartItem, CartService } from '../../src/feeef/services/cart.js'
 
@@ -211,33 +201,6 @@ test.group('CartService', () => {
     assert.equal(cart.getSubtotal(), 400)
   })
 
-  test('set and get shipping method', (ctx) => {
-    const { assert } = ctx as any
-    const cart = new CartService()
-    const shippingMethod: ShippingMethodEntity = {
-      id: 's1',
-      name: 'Fast Shipping',
-      description: 'Delivered in 2 days',
-      logoUrl: null,
-      ondarkLogoUrl: null,
-      price: 50,
-      forks: 0,
-      sourceId: 'source1',
-      storeId: 'store1',
-      rates: [[100, 200, 50]],
-      status: ShippingMethodStatus.published,
-      policy: ShippingMethodPolicy.public,
-      verifiedAt: new Date(),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      orders: [],
-      source: null,
-    }
-
-    cart.setShippingMethod(shippingMethod)
-    assert.deepEqual(cart.getShippingMethod(), shippingMethod)
-  })
-
   test('calculate total with shipping', (ctx) => {
     const { assert } = ctx as any
     const cart = new CartService()
@@ -272,28 +235,18 @@ test.group('CartService', () => {
       blockedAt: null,
     }
 
-    const shippingMethod: ShippingMethodEntity = {
-      id: 's1',
-      name: 'Fast Shipping',
-      description: 'Delivered in 2 days',
-      logoUrl: null,
-      ondarkLogoUrl: null,
-      price: 50,
-      forks: 0,
-      sourceId: 'source1',
-      storeId: 'store1',
-      rates: [[100, 200, 50]],
-      status: ShippingMethodStatus.published,
-      policy: ShippingMethodPolicy.public,
-      verifiedAt: new Date(),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      orders: [],
-      source: null,
-    }
-
     cart.add({ product, quantity: 2 })
-    cart.setShippingMethod(shippingMethod)
+    cart.setShippingAddress({
+      name: null,
+      phone: null,
+      city: 'Bab Ezzouar',
+      state: '16',
+      street: null,
+      country: 'dz',
+      type: ShippingType.home,
+    })
+    // A Cloud quote controller patches the instance (storefront quote.ts).
+    cart.getShippingPriceForType = (type) => (type === ShippingType.home ? 50 : null)
 
     assert.equal(cart.getTotal(), 250)
   })
@@ -395,446 +348,74 @@ const createProduct = (overrides: Partial<ProductEntity> = {}): ProductEntity =>
   ...overrides,
 })
 
-const createShippingPrice = (id: string, prices: any): ShippingPriceEntity => ({
-  id,
-  name: 'Test Shipping Price',
-  logoUrl: null,
-  storeId: 's1',
-  prices,
-  status: ShippingPriceStatus.published,
-  createdAt: new Date(),
-  updatedAt: new Date(),
-})
+const homeAddress = {
+  name: null,
+  phone: null,
+  city: 'Bab Ezzouar',
+  state: '16',
+  street: null,
+  country: 'dz',
+  type: ShippingType.home,
+}
 
-const createStore = (overrides: Partial<StoreEntity> = {}): StoreEntity => ({
-  id: 's1',
-  slug: 'store-1',
-  banner: null,
-  action: null,
-  domain: null,
-  decoration: null,
-  name: 'Test Store',
-  iconUrl: null,
-  logoUrl: null,
-  ondarkLogoUrl: null,
-  userId: 'u1',
-  categories: [],
-  title: null,
-  description: null,
-  addresses: [],
-  address: null,
-  metadata: {},
-  contacts: [],
-  integrations: null,
-  publicIntegrations: null,
-  verifiedAt: null,
-  blockedAt: null,
-  createdAt: new Date(),
-  updatedAt: new Date(),
-  defaultShippingRates: [
-    [100, 200, 50], // State 1: [pickup, home, store]
-    [150, 250, 75], // State 2: [pickup, home, store]
-  ],
-  ...overrides,
-})
-
-test.group('CartService - Shipping Price Priority Chain', () => {
-  test('Priority 1: Product shippingFeeId (new system)', (ctx) => {
+test.group('CartService - Cloud shipping hooks', () => {
+  test('base cart holds no rates: null / [] / 0', (ctx) => {
     const { assert } = ctx as any
     const cart = new CartService()
+    cart.setCurrentItem({ product: createProduct(), quantity: 1 })
+    cart.setShippingAddress(homeAddress)
 
-    const shippingPrice = createShippingPrice('sp1', {
-      DZ: {
-        '01': { home: 800, desk: 400, pickup: 0 },
-      },
-    })
-
-    const product = createProduct({ shippingFeeId: 'sp1' })
-    const store = createStore({
-      configs: { selectedCountry: 'DZ', currencies: [], selectedCurrency: '0' },
-    })
-
-    cart.add({ product, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingPrice(shippingPrice, false)
-    cart.updateShippingAddress({ state: '01', country: 'dz', type: ShippingType.home }, false)
-
-    const price = cart.getShippingPriceForType(ShippingType.home)
-    assert.equal(price, 800)
-  })
-
-  test('Priority 2: Store shippingFeeId (new system)', (ctx) => {
-    const { assert } = ctx as any
-    const cart = new CartService()
-
-    const shippingPrice = createShippingPrice('sp1', {
-      DZ: {
-        '01': { home: 600, desk: 300, pickup: 0 },
-      },
-    })
-
-    const product = createProduct() // No shippingFeeId
-    const store = createStore({
-      shippingFeeId: 'sp1',
-      configs: { selectedCountry: 'DZ', currencies: [], selectedCurrency: '0' },
-    })
-
-    cart.add({ product, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingPrice(shippingPrice, false)
-    cart.updateShippingAddress({ state: '01', country: 'dz', type: ShippingType.home }, false)
-
-    const price = cart.getShippingPriceForType(ShippingType.home)
-    assert.equal(price, 600)
-  })
-
-  test('Priority 3: Product shippingMethodId (legacy)', (ctx) => {
-    const { assert } = ctx as any
-    const cart = new CartService()
-
-    const shippingMethod: ShippingMethodEntity = {
-      id: 'sm1',
-      name: 'Fast Shipping',
-      description: 'Delivered in 2 days',
-      logoUrl: null,
-      ondarkLogoUrl: null,
-      price: 0,
-      forks: 0,
-      sourceId: 'source1',
-      storeId: 'store1',
-      rates: [
-        [100, 200, 50], // State 1: [pickup, home, store]
-      ],
-      status: ShippingMethodStatus.published,
-      policy: ShippingMethodPolicy.public,
-      verifiedAt: null,
-      createdAt: null,
-      updatedAt: null,
-      orders: [],
-      source: null,
-    }
-
-    const product = createProduct({ shippingMethodId: 'sm1' })
-    const store = createStore()
-
-    cart.add({ product, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingMethod(shippingMethod, false)
-    cart.updateShippingAddress({ state: '1', country: 'dz', type: ShippingType.home }, false)
-
-    const price = cart.getShippingPriceForType(ShippingType.home)
-    assert.equal(price, 200)
-  })
-
-  test('Priority 4: Store defaultShippingRates (legacy)', (ctx) => {
-    const { assert } = ctx as any
-    const cart = new CartService()
-
-    const product = createProduct() // No shippingFeeId or shippingMethodId
-    const store = createStore()
-
-    cart.add({ product, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingMethod(store, false)
-    cart.updateShippingAddress({ state: '1', country: 'dz', type: ShippingType.home }, false)
-
-    const price = cart.getShippingPriceForType(ShippingType.home)
-    assert.equal(price, 200)
-  })
-
-  test('Product shippingFeeId takes priority over store shippingFeeId', (ctx) => {
-    const { assert } = ctx as any
-    const cart = new CartService()
-
-    const productShippingPrice = createShippingPrice('sp-product', {
-      DZ: {
-        '01': { home: 800, desk: 400, pickup: 0 },
-      },
-    })
-
-    const product = createProduct({ shippingFeeId: 'sp-product' })
-    const store = createStore({
-      shippingFeeId: 'sp-store',
-      configs: { selectedCountry: 'DZ', currencies: [], selectedCurrency: '0' },
-    })
-
-    cart.add({ product, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingPrice(productShippingPrice, false) // Set product shipping price
-    cart.updateShippingAddress({ state: '01', country: 'dz', type: ShippingType.home }, false)
-
-    const price = cart.getShippingPriceForType(ShippingType.home)
-    assert.equal(price, 800) // Should use product shipping price
-  })
-
-  test('Falls back to legacy when shipping price has no rate for location', (ctx) => {
-    const { assert } = ctx as any
-    const cart = new CartService()
-
-    const shippingPrice = createShippingPrice('sp1', {
-      DZ: {
-        '02': { home: 600, desk: 300, pickup: 0 }, // Only state 02, not 01
-      },
-    })
-
-    const shippingMethod: ShippingMethodEntity = {
-      id: 'sm1',
-      name: 'Fast Shipping',
-      description: 'Delivered in 2 days',
-      logoUrl: null,
-      ondarkLogoUrl: null,
-      price: 0,
-      forks: 0,
-      sourceId: 'source1',
-      storeId: 'store1',
-      rates: [
-        [100, 200, 50], // State 1: [pickup, home, store]
-      ],
-      status: ShippingMethodStatus.published,
-      policy: ShippingMethodPolicy.public,
-      verifiedAt: null,
-      createdAt: null,
-      updatedAt: null,
-      orders: [],
-      source: null,
-    }
-
-    const product = createProduct({ shippingFeeId: 'sp1', shippingMethodId: 'sm1' })
-    const store = createStore({
-      configs: { selectedCountry: 'DZ', currencies: [], selectedCurrency: '0' },
-    })
-
-    cart.add({ product, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingPrice(shippingPrice, false)
-    cart.setShippingMethod(shippingMethod, false)
-    cart.updateShippingAddress({ state: '1', country: 'dz', type: ShippingType.home }, false)
-
-    const price = cart.getShippingPriceForType(ShippingType.home)
-    assert.equal(price, 200) // Should fall back to legacy
-  })
-
-  test('getAvailableShippingTypes uses new system when available', (ctx) => {
-    const { assert } = ctx as any
-    const cart = new CartService()
-
-    const shippingPrice = createShippingPrice('sp1', {
-      DZ: {
-        '01': { home: 800, desk: 400, pickup: 0 },
-      },
-    })
-
-    const product = createProduct({ shippingFeeId: 'sp1' })
-    const store = createStore({
-      configs: { selectedCountry: 'DZ', currencies: [], selectedCurrency: '0' },
-    })
-
-    cart.add({ product, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingPrice(shippingPrice, false)
-    cart.updateShippingAddress({ state: '01', country: 'dz', type: ShippingType.home }, false)
-
-    const availableTypes = cart.getAvailableShippingTypes()
-    // Order doesn't matter, just check all types are present
-    assert.equal(availableTypes.length, 3)
-    assert.isTrue(availableTypes.includes(ShippingType.pickup))
-    assert.isTrue(availableTypes.includes(ShippingType.home))
-    assert.isTrue(availableTypes.includes(ShippingType.store))
-  })
-
-  test('getAvailableShippingTypes falls back to legacy when shipping price not loaded', (ctx) => {
-    const { assert } = ctx as any
-    const cart = new CartService()
-
-    const product = createProduct()
-    const store = createStore()
-
-    cart.add({ product, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingMethod(store, false)
-    cart.updateShippingAddress({ state: '1', country: 'dz', type: ShippingType.home }, false)
-
-    const availableTypes = cart.getAvailableShippingTypes()
-    assert.deepEqual(availableTypes, [ShippingType.pickup, ShippingType.home, ShippingType.store])
-  })
-
-  test('Shipping type mapping: pickup -> desk, store -> pickup (price keys)', (ctx) => {
-    const { assert } = ctx as any
-    const cart = new CartService()
-
-    const shippingPrice = createShippingPrice('sp1', {
-      DZ: {
-        '01': { home: 800, desk: 400, pickup: 0 },
-      },
-    })
-
-    const product = createProduct({ shippingFeeId: 'sp1' })
-    const store = createStore({
-      configs: { selectedCountry: 'DZ', currencies: [], selectedCurrency: '0' },
-    })
-
-    cart.add({ product, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingPrice(shippingPrice, false)
-    cart.updateShippingAddress({ state: '01', country: 'dz', type: ShippingType.pickup }, false)
-    assert.equal(cart.getShippingPriceForType(ShippingType.pickup), 400)
-
-    cart.updateShippingAddress({ state: '01', country: 'dz', type: ShippingType.store }, false)
-    assert.equal(cart.getShippingPriceForType(ShippingType.store), 0)
-  })
-
-  test('Returns null when no shipping address state', (ctx) => {
-    const { assert } = ctx as any
-    const cart = new CartService()
-
-    const shippingPrice = createShippingPrice('sp1', {
-      DZ: {
-        '01': { home: 800, desk: 400, pickup: 0 },
-      },
-    })
-
-    const product = createProduct({ shippingFeeId: 'sp1' })
-    const store = createStore({
-      configs: { selectedCountry: 'DZ', currencies: [], selectedCurrency: '0' },
-    })
-
-    cart.add({ product, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingPrice(shippingPrice, false)
-    cart.updateShippingAddress({ state: null, country: 'dz', type: ShippingType.home }, false)
-
-    const price = cart.getShippingPriceForType(ShippingType.home)
-    assert.equal(price, null)
-  })
-
-  test('Multiple products with same shippingPriceId', (ctx) => {
-    const { assert } = ctx as any
-    const cart = new CartService()
-
-    const shippingPrice = createShippingPrice('sp1', {
-      DZ: {
-        '01': { home: 800, desk: 400, pickup: 0 },
-      },
-    })
-
-    const product1 = createProduct({ id: 'p1', shippingFeeId: 'sp1' })
-    const product2 = createProduct({ id: 'p2', shippingFeeId: 'sp1' })
-    const store = createStore({
-      configs: { selectedCountry: 'DZ', currencies: [], selectedCurrency: '0' },
-    })
-
-    cart.add({ product: product1, quantity: 1 })
-    cart.add({ product: product2, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingPrice(shippingPrice, false)
-    cart.updateShippingAddress({ state: '01', country: 'dz', type: ShippingType.home }, false)
-
-    const price = cart.getShippingPriceForType(ShippingType.home)
-    assert.equal(price, 800)
-  })
-
-  test('Multiple products with different shippingFeeIds falls back to store', (ctx) => {
-    const { assert } = ctx as any
-    const cart = new CartService()
-
-    const storeShippingPrice = createShippingPrice('sp-store', {
-      DZ: {
-        '01': { home: 600, desk: 300, pickup: 0 },
-      },
-    })
-
-    const product1 = createProduct({ id: 'p1', shippingFeeId: 'sp1' })
-    const product2 = createProduct({ id: 'p2', shippingFeeId: 'sp2' }) // Different
-    const store = createStore({
-      shippingFeeId: 'sp-store',
-      configs: { selectedCountry: 'DZ', currencies: [], selectedCurrency: '0' },
-    })
-
-    cart.add({ product: product1, quantity: 1 })
-    cart.add({ product: product2, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingPrice(storeShippingPrice, false)
-    cart.updateShippingAddress({ state: '01', country: 'dz', type: ShippingType.home }, false)
-
-    const price = cart.getShippingPriceForType(ShippingType.home)
-    assert.equal(price, 600) // Should use store shipping price
-  })
-
-  test('Cloud ca_ product shippingFeeId is skipped; store matrix still applies', (ctx) => {
-    const { assert } = ctx as any
-    const cart = new CartService()
-
-    const storePrice = createShippingPrice('sp-store', {
-      DZ: {
-        '01': { home: 700, desk: 350, pickup: 0 },
-      },
-    })
-
-    const product = createProduct({ shippingFeeId: 'ca_account123' })
-    const store = createStore({
-      shippingFeeId: 'sp-store',
-      defaultShippingRates: null,
-      configs: { selectedCountry: 'DZ', currencies: [], selectedCurrency: '0' },
-    })
-
-    cart.add({ product, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingPrice(storePrice, false)
-    cart.updateShippingAddress({ state: '01', country: 'dz', type: ShippingType.home }, false)
-
-    // Cloud product id is ignored; store legacy matrix matches → 700.
-    assert.equal(cart.getShippingPriceForType(ShippingType.home), 700)
-  })
-
-  test('Cloud unassigned shippingFeeId skips legacy matrix entirely', (ctx) => {
-    const { assert } = ctx as any
-    const cart = new CartService()
-
-    const legacyPrice = createShippingPrice('sp1', {
-      DZ: {
-        '01': { home: 800, desk: 400, pickup: 0 },
-      },
-    })
-
-    const product = createProduct({ shippingFeeId: 'unassigned' })
-    const store = createStore({
-      shippingFeeId: 'unassigned',
-      defaultShippingRates: null,
-      configs: { selectedCountry: 'DZ', currencies: [], selectedCurrency: '0' },
-    })
-
-    cart.add({ product, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingPrice(legacyPrice, false)
-    cart.updateShippingAddress({ state: '01', country: 'dz', type: ShippingType.home }, false)
-
-    // Both refs are Cloud sentinels — cart must not use the loaded matrix by id match.
     assert.isNull(cart.getShippingPriceForType(ShippingType.home))
+    assert.deepEqual(cart.getAvailableShippingTypes(), [])
+    assert.equal(cart.getShippingPrice(), 0)
+    assert.equal(cart.getTotal(), 100)
   })
 
-  test('Store selectedCountry DZ drives matrix when address country is bare dz', (ctx) => {
+  test('getShippingPrice uses an overridden getShippingPriceForType for the address type', (ctx) => {
     const { assert } = ctx as any
     const cart = new CartService()
+    cart.setCurrentItem({ product: createProduct(), quantity: 1 })
+    cart.getShippingPriceForType = (type) =>
+      type === ShippingType.home ? 600 : type === ShippingType.pickup ? 400 : null
 
-    const shippingPrice = createShippingPrice('sp1', {
-      DZ: {
-        '01': { home: 800, desk: 400, pickup: 0 },
-      },
+    assert.equal(cart.getShippingPrice(), 0, 'no state yet')
+    cart.setShippingAddress(homeAddress)
+    assert.equal(cart.getShippingPrice(), 600)
+    cart.updateShippingAddress({ type: ShippingType.pickup })
+    assert.equal(cart.getShippingPrice(), 400)
+    cart.updateShippingAddress({ type: ShippingType.store })
+    assert.equal(cart.getShippingPrice(), 0)
+  })
+
+  test('free-shipping offer returns 0 even with a quoted fee', (ctx) => {
+    const { assert } = ctx as any
+    const cart = new CartService()
+    const product = createProduct({
+      offers: [{ code: 'free', title: 'Free', freeShipping: true } as any],
     })
+    cart.setCurrentItem({ product, quantity: 1, offer: product.offers![0] })
+    cart.setShippingAddress(homeAddress)
+    cart.getShippingPriceForType = () => 600
 
-    const product = createProduct({ shippingFeeId: 'sp1' })
-    const store = createStore({
-      configs: { selectedCountry: 'DZ', currencies: [], selectedCurrency: '0' },
-    })
+    assert.equal(cart.getShippingPrice(), 0)
+  })
 
-    cart.add({ product, quantity: 1 })
-    cart.setStore(store, false)
-    cart.setShippingPrice(shippingPrice, false)
-    // Address `dz` alone is treated as legacy; store.selectedCountry unlocks the matrix.
-    cart.updateShippingAddress({ state: '01', country: 'dz', type: ShippingType.home }, false)
+  test('wrapping like the storefront quote controller keeps the fallback', (ctx) => {
+    const { assert } = ctx as any
+    const cart = new CartService()
+    cart.setCurrentItem({ product: createProduct(), quantity: 1 })
+    cart.setShippingAddress(homeAddress)
+    const origGet = cart.getShippingPrice
+    const origForType = cart.getShippingPriceForType
+    let quoted: number | undefined
+    cart.getShippingPrice = () => quoted ?? origGet.call(cart)
+    cart.getShippingPriceForType = (type) => quoted ?? origForType.call(cart, type)
 
-    const price = cart.getShippingPriceForType(ShippingType.home)
-    assert.equal(price, 800)
+    assert.equal(cart.getShippingPrice(), 0)
+    assert.isNull(cart.getShippingPriceForType(ShippingType.home))
+    quoted = 650
+    assert.equal(cart.getShippingPrice(), 650)
+    assert.equal(cart.getTotal(), 750)
   })
 })
 

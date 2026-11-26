@@ -59,7 +59,7 @@ import { NotifiableService } from './services/notifiable_service.js'
 // Importing required entities and services
 import { ProductEntity } from './entities/product.js'
 import { StoreEntity } from './entities/store.js'
-import { ShippingMethodEntity } from './entities/shipping_method.js'
+import { ShippingType } from './entities/order.js'
 import { CartService } from './services/cart_service.js'
 
 // Create a product and store entity
@@ -82,8 +82,17 @@ cart.updateCurrentItemOffer({
   maxQuantity: 5, // Cannot buy more than 5 with this offer
 })
 
-// Set shipping method (from store)
-cart.setShippingMethod(store)
+// Shipping fees come from Feeef Cloud. The base cart has no rate table, so
+// install a quote on the instance (DZ: state = Cloud state code, city = Cloud city name).
+cart.setShippingAddress({ name: null, phone: null, street: null, country: 'dz', state: '16', city: 'Bab Ezzouar', type: ShippingType.home })
+const { shippingPrice } = await ff.orders.quoteShipping({
+  storeId: store.id,
+  items: [{ productId: product.id, quantity: 2 }],
+  shippingState: '16',
+  shippingCity: 'Bab Ezzouar',
+  shippingType: ShippingType.home,
+})
+cart.getShippingPriceForType = () => shippingPrice
 
 // Calculate totals
 console.log('Subtotal:', cart.getSubtotal()) // 1799.98 (2 * 899.99)
@@ -113,9 +122,6 @@ const CartComponent = ({ product, store }: { product: ProductEntity; store: Stor
   const [cart, setCart] = useState<CartService>(new CartService())
 
   useEffect(() => {
-    // Set shipping method based on product or store
-    cart.setShippingMethod(product.shippingMethod || store)
-
     // Define a listener to update component state when the cart changes
     const updateCart = (updatedCart: CartService) => {
       setCart(updatedCart)
@@ -182,8 +188,8 @@ cart.removeListener(listener) // Removes the previously added listener
 - **`getTotal(withCurrentItem = true): number`**  
   Calculates the total price of cart items, including shipping if applicable.
 
-- **`setShippingMethod(method: ShippingMethodEntity | StoreEntity): void`**  
-  Sets the shipping method for the cart.
+- **`getShippingPriceForType(type: ShippingType): number | null`** / **`getShippingPrice(): number`** / **`getAvailableShippingTypes(): ShippingType[]`**  
+  Shipping hooks. The base cart holds no rates (`null` / `0` / `[]`); prices come from Feeef Cloud (`ff.orders.quoteShipping`), installed by overriding these methods on the instance. `getShippingPrice` returns `0` for free-shipping offers and otherwise delegates to `getShippingPriceForType(address.type)`.
 
 - **`addListener(listener: Listener<CartService>): void`**  
   Registers a listener function that is called when the cart changes.

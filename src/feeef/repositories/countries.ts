@@ -3,9 +3,9 @@ import { ModelRepository } from './repository.js'
 import { type CountryEntity } from '../../core/entities/country.js'
 
 /**
- * Repository for managing Country entities.
+ * Repository for Country entities. Read-only: Feeef Cloud owns geography.
  */
-export class CountryRepository extends ModelRepository<CountryEntity, any, any> {
+export class CountryRepository extends ModelRepository<CountryEntity, never, never> {
   /**
    * Constructs a new CountryRepository instance.
    * @param client The AxiosInstance used for making HTTP requests.
@@ -22,5 +22,20 @@ export class CountryRepository extends ModelRepository<CountryEntity, any, any> 
    */
   async findByCode(code: string, params?: Record<string, any>): Promise<CountryEntity> {
     return this.find({ id: code.toUpperCase(), params })
+  }
+
+  /** Geography is read-only (Feeef Cloud owns it). */
+  override async create(): Promise<CountryEntity> {
+    throw new Error('Countries are read-only')
+  }
+
+  /** Geography is read-only (Feeef Cloud owns it). */
+  override async update(): Promise<CountryEntity> {
+    throw new Error('Countries are read-only')
+  }
+
+  /** Geography is read-only (Feeef Cloud owns it). */
+  override async delete(): Promise<void> {
+    throw new Error('Countries are read-only')
   }
 }

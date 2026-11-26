@@ -6,7 +6,6 @@ import { type EmbaddedContact } from '../embadded/contact.js'
 import { type OrderEntity } from './order.js'
 import { type MetaPixelEvent, type SnapchatPixelEvent, type TiktokPixelEvent } from './product.js'
 // import { OrderEntity } from "./order.js";
-// import { ShippingMethodEntity } from "./shipping_method.js";
 import { type UserEntity } from './user.js'
 import { type CategoryEntity } from './category.js'
 import { type DateTime } from 'luxon'
@@ -41,8 +40,6 @@ export interface StoreEntity {
   // products: ProductEntity[];
   user?: UserEntity
   // orders: OrderEntity[];
-  // shippingMethods: ShippingMethodEntity[];
-  defaultShippingRates: (number | null)[][] | null
 
   /**
    * Default Cloud shipping fee: `ca_…` (carrier account) or `unassigned`
@@ -1592,7 +1589,6 @@ export interface StoreCreateInput {
   banner?: StoreBanner
   action?: StoreAction
   metadata?: Record<string, any>
-  defaultShippingRates?: (number | null)[][] | null
   shippingFeeId?: string
   configs?: StoreConfigs
   metaPixelIds?: string[]
@@ -1622,7 +1618,6 @@ export interface StoreUpdateInput {
   banner?: StoreBanner
   action?: StoreAction
   metadata?: Record<string, any>
-  defaultShippingRates?: (number | null)[][] | null
   shippingFeeId?: string
   configs?: StoreConfigs
   metaPixelIds?: string[]
