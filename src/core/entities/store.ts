@@ -712,6 +712,51 @@ export interface StoreConfigs {
   finance_integration?: FinanceIntegration
   /** Store default delivery policy; courier accounts can override it. */
   delivery?: DeliveryPolicy | null
+  /**
+   * Checkout address rule overrides keyed by ISO-2 country (upper case, e.g. `DZ`).
+   * Missing fields inherit the platform default for that country (see {@link AddressRules}).
+   */
+  address?: Record<string, Partial<AddressRules>> | null
+}
+
+/**
+ * How the checkout asks for the city:
+ * - `select`: state then city dropdowns (Cloud lists).
+ * - `text`: typed text; the server matches it to Cloud geography.
+ * - `search`: one searchable city field.
+ */
+export type CityInputMode = 'select' | 'text' | 'search'
+
+/** Whether a checkout address field is shown, and whether it must be filled. */
+export type AddressFieldMode = 'hidden' | 'optional' | 'required'
+
+/**
+ * Checkout address rules for one country. Resolved by the server as
+ * built-in defaults ← platform option `checkout.address_defaults` ← store
+ * `StoreConfigs.address[country]`.
+ *
+ * Built-in defaults:
+ * - `DZ`: `select`, state and city required, zip and address2 hidden.
+ * - `TN`, `LY`: `search`, state not required, city required, zip and address2 hidden.
+ * - any other country: `text`, nothing required, zip and address2 hidden.
+ */
+export interface AddressRules {
+  cityInput: CityInputMode
+  requireState: boolean
+  requireCity: boolean
+  zip: AddressFieldMode
+  /** Second address line; never required. */
+  address2: 'hidden' | 'optional'
+}
+
+/** Response of `GET stores/:storeId/address-rules?country=XX`. */
+export interface StoreAddressRules {
+  /** ISO-2 country, upper case. */
+  country: string
+  /** Fully resolved rules for that country. */
+  rules: AddressRules
+  /** The same without the store's own overrides (built-in + platform), for settings and reset. */
+  defaults?: AddressRules
 }
 
 /**

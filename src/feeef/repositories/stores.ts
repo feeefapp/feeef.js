@@ -9,6 +9,7 @@ import {
   type UpdateStoreMemberInput,
   type StoreCreateInput,
   type StoreUpdateInput,
+  type StoreAddressRules,
 } from '../../core/entities/store.js'
 import type { LiteOrdersReport } from '../../core/entities/order.js'
 import { StoreInvitesRepository } from './store_invites_repository.js'
@@ -31,6 +32,15 @@ export interface StoreSummaryOptions {
   id: string
   from?: Date | string
   to?: Date | string
+}
+
+/**
+ * Options for {@link StoreRepository.addressRules}
+ */
+export interface StoreAddressRulesOptions {
+  storeId: string
+  /** ISO-2 country, e.g. `DZ`. */
+  country: string
 }
 
 /**
@@ -150,6 +160,20 @@ export class StoreRepository extends ModelRepository<
     if (to) params.to = to instanceof Date ? to.toISOString() : to
 
     const res = await this.client.get(`/${this.resource}/${id}/summary`, { params })
+    return res.data
+  }
+
+  /**
+   * Gets the resolved checkout address rules of a store for a country. Public; no auth.
+   * Uses `GET /stores/:storeId/address-rules?country=XX`.
+   * @param options - The store ID and ISO-2 country.
+   * @returns A Promise that resolves to the country and its resolved rules.
+   */
+  async addressRules(options: StoreAddressRulesOptions): Promise<StoreAddressRules> {
+    const { storeId, country } = options
+    const res = await this.client.get(`/${this.resource}/${storeId}/address-rules`, {
+      params: { country },
+    })
     return res.data
   }
 

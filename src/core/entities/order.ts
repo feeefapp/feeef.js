@@ -40,6 +40,26 @@ export enum ShippingType {
   store = 'store',
 }
 
+/**
+ * How an order address was matched to Cloud geography:
+ * - `list`: state / city picked from Cloud lists.
+ * - `resolve`: typed text matched by Cloud.
+ * - `none`: not matched.
+ */
+export type OrderGeoMatchMethod = 'list' | 'resolve' | 'none'
+
+/**
+ * Server-set geo match of an order address (`OrderEntity.shippingGeo`).
+ * When `matched` is false the order keeps the typed text.
+ */
+export interface OrderGeoMatch {
+  matched: boolean
+  method: OrderGeoMatchMethod
+  stateCode: string | null
+  cityName: string | null
+  confidence: number | null
+}
+
 export interface OrderEntity {
   id: string
   customerName?: string | null
@@ -48,9 +68,15 @@ export interface OrderEntity {
   customerNote?: string | null
   customerIp?: string | null
   shippingAddress?: string | null
+  /** Second address line (apartment, building…), max 255 chars. */
+  shippingAddress2?: string | null
   shippingCity?: string | null
   shippingState?: string | null
   shippingCountry?: string | null
+  /** Postal / ZIP code, max 32 chars. */
+  shippingZip?: string | null
+  /** How the address was matched to Cloud geography. Set by the server; read-only. */
+  shippingGeo?: OrderGeoMatch | null
   shippingType: ShippingType
   trackingCode: string | null
   paymentMethodId?: string | null
@@ -206,9 +232,13 @@ export interface OrderCreateInput {
   customerEmail?: string
   customerNote?: string
   shippingAddress?: string
+  /** Second address line, max 255 chars. */
+  shippingAddress2?: string | null
   shippingCity?: string
   shippingState?: string
   shippingCountry?: string
+  /** Postal / ZIP code, max 32 chars. */
+  shippingZip?: string | null
   shippingType: ShippingType
   paymentMethodId?: string
   items: OrderItemInput[]
@@ -250,9 +280,13 @@ export interface OrderUpdateInput {
   customerEmail?: string
   customerNote?: string
   shippingAddress?: string
+  /** Second address line, max 255 chars. */
+  shippingAddress2?: string | null
   shippingCity?: string
   shippingState?: string
   shippingCountry?: string
+  /** Postal / ZIP code, max 32 chars. */
+  shippingZip?: string | null
   shippingType?: ShippingType
   trackingCode?: string
   paymentMethodId?: string

@@ -43,6 +43,10 @@ export interface SendOrderSchema {
   /** State wilaya code string, e.g. `"05"` (not `stateCode`). */
   shippingState?: string
   shippingCountry?: string
+  /** Second address line, max 255 chars. */
+  shippingAddress2?: string | null
+  /** Postal / ZIP code, max 32 chars. */
+  shippingZip?: string | null
   shippingType: ShippingType
   shippingNote?: string
   paymentMethodId?: string
