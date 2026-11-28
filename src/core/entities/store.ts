@@ -736,12 +736,16 @@ export type AddressFieldMode = 'hidden' | 'optional' | 'required'
  * `StoreConfigs.address[country]`.
  *
  * Built-in defaults:
- * - `DZ`: `select`, state and city required, zip and address2 hidden.
- * - `TN`, `LY`: `search`, state not required, city required, zip and address2 hidden.
- * - any other country: `text`, nothing required, zip and address2 hidden.
+ * - `DZ`: `select`, state and city shown and required, zip and address2 hidden.
+ * - `TN`, `LY`: `search`, state hidden, city shown and required, zip and address2 hidden.
+ * - any other country: `text`, state hidden, city shown, nothing required, zip and address2 hidden.
  */
 export interface AddressRules {
   cityInput: CityInputMode
+  /** The state field shows (always when required). `search` picks the state with the city. */
+  showState: boolean
+  /** The city field shows (always when required). In `select` mode it needs the state. */
+  showCity: boolean
   requireState: boolean
   requireCity: boolean
   zip: AddressFieldMode
