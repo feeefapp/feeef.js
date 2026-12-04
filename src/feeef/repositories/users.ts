@@ -202,21 +202,8 @@ export class UserRepository extends ModelRepository<
    * @returns A promise that resolves when the email is sent.
    */
   async sendResetPasswordEmail(email: string): Promise<void> {
-    await this.client.post(`/${this.resource}/auth/reset-password`, null, {
-      params: { email },
-    })
-  }
-
-  /**
-   * Resets the password using a token from the reset email.
-   * @param uid - The user ID.
-   * @param token - The reset token from the email.
-   * @returns A promise that resolves when the password is reset.
-   */
-  async resetPasswordWithToken(uid: string, token: string): Promise<void> {
-    await this.client.get(`/${this.resource}/auth/reset-password`, {
-      params: { uid, token },
-    })
+    // Body, not query string: keeps the address out of access logs.
+    await this.client.post(`/${this.resource}/auth/reset-password`, { email })
   }
 
   /**
