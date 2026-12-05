@@ -4,13 +4,12 @@
 
 ## Publish to npm
 
-Non-interactive publish (no login / OTP each time): see **[PUBLISH.md](./PUBLISH.md)**.
+CI publishes tagged versions with npm Trusted Publishing and provenance: see **[PUBLISH.md](./PUBLISH.md)**.
 
 ```bash
-# one-time: granular token + Bypass 2FA → ~/.config/feeef/npm_token or NPM_TOKEN
+npm run release        # version bump + v<version> tag; CI publishes
+# manual fallback (your own npm login + 2FA):
 npm run publish:npm
-# or version bump + tag + publish:
-npm run release
 ```
 
 Related CLI package (separate publish): [`@feeef.dev/cli`](https://www.npmjs.com/package/@feeef.dev/cli) in monorepo `cli/`.

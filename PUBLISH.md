@@ -1,70 +1,55 @@
-# Publishing npm packages without login / 2FA every time
-
-Interactive `npm login` + OTP is painful. Use a **granular access token with Bypass 2FA** (or GitHub Actions Trusted Publishing).
-
-Applies to:
+# Publishing npm packages
 
 | Package | Repo folder |
 |---|---|
 | [`feeef`](https://www.npmjs.com/package/feeef) | `feeef.js/` |
 | [`@feeef.dev/cli`](https://www.npmjs.com/package/@feeef.dev/cli) | `cli/` |
 
-## One-time: create the token
+No long-lived npm token is used (security audit M-51). `feeef` is published from GitHub Actions
+with [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers) (OIDC), which also adds a
+provenance attestation. By hand, publish with your own `npm login` and 2FA.
 
-1. Open [Create granular access token](https://www.npmjs.com/settings/~/tokens/granular-access-tokens/new).
-2. Name: e.g. `feeef-publish`.
-3. Expiration: rotate regularly (e.g. 90 days).
-4. Permissions: **Read and write**.
-5. Packages / scopes: include **`feeef`** and org **`@feeef.dev`** (or all packages you can access).
-6. **Bypass 2FA: enable** — required for non-interactive publish.
-7. Generate and copy the token once.
+## One-time setup
 
-### Package publishing access
+npm (package `feeef` > Settings):
 
-On each package’s Access page, use:
+1. **Trusted publishing**: add a GitHub Actions publisher: organization/user `feeefapp`,
+   repository `feeef.js`, workflow `publish-npm.yml`, environment `npm-publish`.
+2. **Publishing access**: "Require two-factor authentication and disallow tokens".
+3. Revoke the old granular "Bypass 2FA" token (npm > Access Tokens), delete the `NPM_TOKEN`
+   secret from the GitHub repo and `~/.config/feeef/npm_token` from laptops.
 
-**Require two-factor authentication or a granular access token with bypass 2fa enabled**
+GitHub (`feeefapp/feeef.js`):
 
-Do **not** choose “Require 2FA and disallow tokens”.
+1. Settings > Environments > `npm-publish`: required reviewers (and limit it to `v*` tags).
+2. Settings > Rules > a tag ruleset on `v*`: only maintainers may create, update or delete.
 
-## Store the token (pick one)
+## Publish (SDK)
 
 ```bash
-# A) Env (shell profile / CI secret)
-export NPM_TOKEN='npm_…'
-
-# B) Local file (recommended on your laptop)
-mkdir -p ~/.config/feeef && chmod 700 ~/.config/feeef
-printf '%s' 'npm_…' > ~/.config/feeef/npm_token
-chmod 600 ~/.config/feeef/npm_token
+cd feeef.js
+npm run release        # bumps the version, tags v<version>, pushes
 ```
 
-Never commit the token. Project `.npmrc` files only reference `${NPM_TOKEN}`.
+The tag runs `.github/workflows/publish-npm.yml`: `npm ci`, build, `npm publish --provenance`.
+The tag must equal `v` + `package.json` version. A manual run (workflow_dispatch) is a dry run
+unless `dry_run` is unchecked.
 
-## Publish
+Manual fallback (your own npm session, npm asks for 2FA):
 
 ```bash
-# SDK
-cd feeef.js
-npm run publish:npm          # build + npm publish
+npm login
+npm run publish:npm
+```
 
-# CLI (after SDK is on the registry)
+## Publish (CLI)
+
+After the SDK version it needs is on the registry:
+
+```bash
 cd cli
-npm install
+npm ci
 npm test && npm run build
-export NPM_TOKEN="$(tr -d '\r\n' < ~/.config/feeef/npm_token)"
+npm login
 npm publish --access public
 ```
-
-Or version bump + tag for the SDK: `cd feeef.js && npm run release`.
-
-## GitHub Actions (optional)
-
-Workflow: [`.github/workflows/publish-npm.yml`](./.github/workflows/publish-npm.yml) (SDK).
-
-1. Repo secret `NPM_TOKEN` = the granular token, **or**
-2. Prefer [Trusted Publishing](https://docs.npmjs.com/trusted-publishers) (OIDC).
-
-## Rotate / revoke
-
-If the token leaks (e.g. pasted in chat): revoke on npm → Tokens, create a new one, update `NPM_TOKEN` / `~/.config/feeef/npm_token` / GitHub secret.
