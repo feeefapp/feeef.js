@@ -7,6 +7,10 @@ export type CloudImageCapabilities = {
   quality: string[]
   background: string[]
   outputFormats: string[]
+  /** Native provider tasks, e.g. `upscale` (Nano Banana 3: image in, no prompt). */
+  tasks: string[]
+  /** Thinking levels the model accepts, e.g. `minimal`, `medium`, `high`. */
+  thinkingLevels: string[]
   customDimensions: {
     multipleOf: number
     maxEdge: number
@@ -53,6 +57,8 @@ export type CloudImageSettings = {
   background?: string
   outputFormat?: string
   outputCompression?: number
+  task?: string
+  thinkingLevel?: string
 }
 export function validateCloudImageSettings(model: CloudAiModel, settings: CloudImageSettings) {
   const caps = model.feeef_image
@@ -69,6 +75,8 @@ export function validateCloudImageSettings(model: CloudAiModel, settings: CloudI
     quality: 'quality',
     background: 'background',
     outputFormat: 'outputFormats',
+    task: 'tasks',
+    thinkingLevel: 'thinkingLevels',
   } as const
   for (const [field, value] of Object.entries(settings)) {
     if (field === 'outputCompression') {
@@ -82,7 +90,8 @@ export function validateCloudImageSettings(model: CloudAiModel, settings: CloudI
         throw Error('Compression requires JPEG or WebP')
     } else {
       const option = fields[field as keyof typeof fields]
-      const advertised = option && typeof value === 'string' && caps[option].includes(value)
+      const advertised =
+        option && typeof value === 'string' && (caps[option] ?? []).includes(value)
       const isPixelSize =
         field === 'size' && typeof value === 'string' && /^([1-9]\d*)x([1-9]\d*)$/.test(value)
       if (advertised && !(isPixelSize && caps.customDimensions)) continue

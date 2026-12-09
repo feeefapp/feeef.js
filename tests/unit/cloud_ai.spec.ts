@@ -16,6 +16,8 @@ const model: CloudAiModel = {
     quality: ['high'],
     background: ['transparent', 'opaque'],
     outputFormats: ['png', 'jpeg', 'webp'],
+    tasks: [],
+    thinkingLevels: [],
     outputCompressionMax: 100,
     customDimensions: {
       multipleOf: 16,
