@@ -1,3 +1,10 @@
+# 0.18.0
+
+- Finance investors: `ff.finance.investors` (list, create, update, delete, `summary`, `detail`) with `FinanceInvestor`, `FinanceInvestorBalance`, `FinanceInvestorsSummary`. Money in by an investor is a `capital` transfer with `investorId`; money out is a `withdraw` with `investorId` and `equityKind` (`capital_return` or `profit_payout`). None of it touches profit.
+- `ff.finance.transfers` (list, create, `void`, `reassign`) with `FinanceTransfer` / `CreateFinanceTransferInput`; `ff.finance.walletFlow` (cash in or out on one wallet, optional investor) returns `WalletFlowResult`.
+- Image generations: `imageSize` takes 512 and 8K, plus `background` and `outputFormat`.
+- Cloud images: `CloudImageCapabilities` gains `tasks` and `thinkingLevels`; `validateCloudImageSettings` accepts `task` and `thinkingLevel` when the model lists them.
+
 # 0.17.0
 
 - Address rules: `showState` / `showCity` choose whether the state and city fields show, separately from `requireState` / `requireCity` (a required field always shows).

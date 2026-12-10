@@ -90,8 +90,7 @@ export function validateCloudImageSettings(model: CloudAiModel, settings: CloudI
         throw Error('Compression requires JPEG or WebP')
     } else {
       const option = fields[field as keyof typeof fields]
-      const advertised =
-        option && typeof value === 'string' && (caps[option] ?? []).includes(value)
+      const advertised = option && typeof value === 'string' && (caps[option] ?? []).includes(value)
       const isPixelSize =
         field === 'size' && typeof value === 'string' && /^([1-9]\d*)x([1-9]\d*)$/.test(value)
       if (advertised && !(isPixelSize && caps.customDimensions)) continue
