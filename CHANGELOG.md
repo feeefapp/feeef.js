@@ -1,4 +1,4 @@
-# 0.18.0
+# 0.18.1
 
 - Finance investors: `ff.finance.investors` (list, create, update, delete, `summary`, `detail`) with `FinanceInvestor`, `FinanceInvestorBalance`, `FinanceInvestorsSummary`. Money in by an investor is a `capital` transfer with `investorId`; money out is a `withdraw` with `investorId` and `equityKind` (`capital_return` or `profit_payout`). None of it touches profit.
 - `ff.finance.transfers` (list, create, `void`, `reassign`) with `FinanceTransfer` / `CreateFinanceTransferInput`; `ff.finance.walletFlow` (cash in or out on one wallet, optional investor) returns `WalletFlowResult`.
