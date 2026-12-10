@@ -61,7 +61,7 @@ export interface ImageGenerationGalleryOptions {
 }
 
 /** Output image size (generated image dimensions). Distinct from resolution (input). */
-export type ImageGenerationImageSize = '1K' | '2K' | '4K'
+export type ImageGenerationImageSize = '512' | '1K' | '2K' | '4K' | '8K'
 
 export interface ImageGenerationGenerateInput {
   id?: string | null
@@ -70,7 +70,7 @@ export interface ImageGenerationGenerateInput {
   prompt?: string | null
   imageFile?: File | Blob | Uint8Array | ArrayBuffer | null
   aspectRatio?: ImageGenerationAspectRatio
-  /** Output image size (1K/2K/4K). Backend default 2K when omitted. */
+  /** Output image size; only one the model lists (Nano Banana 3: 512–8K). Backend default 2K. */
   imageSize?: ImageGenerationImageSize
   /** Input resolution (how reference images are processed). Default MEDIA_RESOLUTION_HIGH. */
   resolution?: ImageGenerationResolution
@@ -79,6 +79,10 @@ export interface ImageGenerationGenerateInput {
   model?: string | null
   googleSearch?: boolean
   imageSearch?: boolean
+  /** Only a value the model lists; transparent needs PNG or WebP. */
+  background?: 'auto' | 'opaque' | 'transparent'
+  /** Only a value the model lists; 8K is always JPEG. */
+  outputFormat?: 'png' | 'jpeg' | 'webp'
 }
 
 export interface ImageGenerationPublishInput {
@@ -196,6 +200,8 @@ export function createImageGenerationFormData(input: ImageGenerationGenerateInpu
   if (input.prompt && input.prompt.trim().length > 0) formData.append('prompt', input.prompt.trim())
   if (input.aspectRatio) formData.append('aspectRatio', input.aspectRatio)
   if (input.imageSize) formData.append('imageSize', input.imageSize)
+  if (input.background) formData.append('background', input.background)
+  if (input.outputFormat) formData.append('outputFormat', input.outputFormat)
   formData.append('resolution', input.resolution ?? 'MEDIA_RESOLUTION_HIGH')
   if (input.systemInstructions && input.systemInstructions.trim().length > 0) {
     formData.append('systemInstructions', input.systemInstructions.trim())
