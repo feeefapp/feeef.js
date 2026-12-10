@@ -387,3 +387,179 @@ export interface PnlReport {
   expenses: number
   netProfit: number
 }
+
+// --- Money movements and investors (docs/finance-investors/PLAN.md) --------
+
+export type FinanceTransferType =
+  | 'capital'
+  | 'expense'
+  | 'other_in'
+  | 'other_out'
+  | 'sale_collect'
+  | 'courier_remittance'
+  | 'bill_payment'
+  | 'person_payment'
+  | 'withdraw'
+  | 'transfer'
+
+/** What an investor row is: money in, capital back, or profit. */
+export type FinanceEquityKind = 'contribution' | 'capital_return' | 'profit_payout'
+
+/** One money movement on the wallets (`/finance/transfers`). */
+export interface FinanceTransfer {
+  id: string
+  projectId: string
+  amount: number
+  occurredAt: string
+  type: FinanceTransferType
+  fromAccountId?: string | null
+  toAccountId?: string | null
+  categoryId?: string | null
+  partyType?: string | null
+  partyId?: string | null
+  /** Set on investor rows (`partyType: 'investor'`). */
+  equityKind?: FinanceEquityKind | null
+  referenceType?: string | null
+  referenceId?: string | null
+  transferGroupId?: string | null
+  note?: string | null
+  voidedAt?: string | null
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface CreateFinanceTransferInput {
+  projectId: string
+  amount: number
+  type: FinanceTransferType
+  occurredAt?: string | null
+  fromAccountId?: string | null
+  toAccountId?: string | null
+  categoryId?: string | null
+  note?: string | null
+  allowNegativeBalance?: boolean
+  /** Only on `capital` and `withdraw`. */
+  investorId?: string | null
+  /** Required for an investor `withdraw`: `capital_return` or `profit_payout`. */
+  equityKind?: Exclude<FinanceEquityKind, 'contribution'> | null
+  /** Let a capital return exceed the investor's capital still in. */
+  allowOverReturn?: boolean
+  idempotencyKey?: string
+}
+
+export interface ReassignFinanceTransferInput {
+  projectId: string
+  id: string
+  /** `null` removes the investor. */
+  investorId: string | null
+  equityKind?: Exclude<FinanceEquityKind, 'contribution'> | null
+  allowOverReturn?: boolean
+}
+
+/** Cash in or out on one wallet (`/finance/wallets/flow`). */
+export interface WalletFlowInput {
+  projectId: string
+  financialAccountId?: string
+  kind: 'in' | 'out'
+  amount: number
+  note?: string | null
+  occurredAt?: string | null
+  /** With an investor, in = capital and out = withdraw; without one, out is an expense. */
+  investorId?: string | null
+  equityKind?: Exclude<FinanceEquityKind, 'contribution'> | null
+  allowOverReturn?: boolean
+}
+
+export interface WalletFlowResult {
+  id: string
+  kind: 'in' | 'out'
+  type: FinanceTransferType
+  amount: number
+  investorId: string | null
+  equityKind: FinanceEquityKind | null
+}
+
+export type FinanceInvestorStatus = 'active' | 'left'
+
+/** A person who put money into the business. */
+export interface FinanceInvestor {
+  id: string
+  projectId: string
+  name: string
+  userId?: string | null
+  phone?: string | null
+  note?: string | null
+  /** Agreed profit share 0–100; information that feeds the estimates. */
+  sharePercent?: number | null
+  /** Money already in before using feeef (not a wallet move). */
+  openingCapital: number
+  openingAsOf?: string | null
+  status: FinanceInvestorStatus
+  joinedOn: string
+  leftOn?: string | null
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface CreateFinanceInvestorInput {
+  projectId: string
+  name: string
+  userId?: string | null
+  phone?: string | null
+  note?: string | null
+  sharePercent?: number | null
+  openingCapital?: number
+  openingAsOf?: string | null
+  joinedOn?: string
+  idempotencyKey?: string
+}
+
+export interface UpdateFinanceInvestorInput {
+  name?: string
+  userId?: string | null
+  phone?: string | null
+  note?: string | null
+  sharePercent?: number | null
+  openingCapital?: number
+  openingAsOf?: string | null
+  joinedOn?: string
+  status?: FinanceInvestorStatus
+  leftOn?: string | null
+}
+
+/** Computed from the investor's rows; never stored. */
+export interface FinanceInvestorBalance {
+  openingCapital: number
+  contributed: number
+  capitalReturned: number
+  profitTaken: number
+  /** opening + contributed − capitalReturned. */
+  capitalIn: number
+  sharePercent?: number | null
+  profitShareEstimate?: number | null
+  profitUnpaidEstimate?: number | null
+  owedIfLeavingEstimate?: number | null
+}
+
+export interface FinanceInvestorWithBalance {
+  investor: FinanceInvestor
+  balance: FinanceInvestorBalance
+}
+
+export interface FinanceInvestorsSummary {
+  investors: FinanceInvestorWithBalance[]
+  totals: { capitalIn: number; profitTaken: number; shareTotal: number }
+  /** Capital and withdrawals with no investor. */
+  unassigned: { capitalIn: number; withdrawn: number; net: number }
+  /** netPosition (cash + stock − payables) vs explained (capital + unassigned + retained profit). */
+  position: {
+    cash: number
+    inventoryValuation: number | null
+    accountsPayable: number
+    netPosition: number | null
+    netProfitToDate: number
+    retainedProfit: number
+    explained: number
+    difference: number | null
+  }
+}

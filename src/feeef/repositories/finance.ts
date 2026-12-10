@@ -30,6 +30,16 @@ import {
   type AgingResult,
   type CashPosition,
   type PnlReport,
+  type FinanceTransfer,
+  type CreateFinanceTransferInput,
+  type ReassignFinanceTransferInput,
+  type WalletFlowInput,
+  type WalletFlowResult,
+  type FinanceInvestor,
+  type CreateFinanceInvestorInput,
+  type UpdateFinanceInvestorInput,
+  type FinanceInvestorWithBalance,
+  type FinanceInvestorsSummary,
 } from '../../core/entities/finance.js'
 import { ModelRepository, type ListResponse } from './repository.js'
 
@@ -220,6 +230,60 @@ export class ExpenseCategoryRepository extends ModelRepository<
   }
 }
 
+/** Money movements on the wallets (`/finance/transfers`); append-only, corrected by void. */
+export class FinanceTransferRepository extends ModelRepository<
+  FinanceTransfer,
+  CreateFinanceTransferInput,
+  never
+> {
+  constructor(client: AxiosInstance) {
+    super('finance/transfers', client)
+  }
+
+  override async update(): Promise<FinanceTransfer> {
+    throw new Error('Finance transfers cannot be edited: void and record again.')
+  }
+
+  async void(options: { projectId: string; id: string }): Promise<FinanceTransfer> {
+    const res = await this.client.post(`/finance/transfers/${options.id}/void`, {
+      projectId: options.projectId,
+    })
+    return res.data
+  }
+
+  /** Set, change or remove the investor on a capital / withdraw row (voids it, writes a copy). */
+  async reassign(options: ReassignFinanceTransferInput): Promise<FinanceTransfer> {
+    const { id, ...body } = options
+    const res = await this.client.post(`/finance/transfers/${id}/reassign`, body)
+    return res.data
+  }
+}
+
+/** Investors (`/finance/investors`): who put money in, took it back, or took profit. */
+export class FinanceInvestorRepository extends ModelRepository<
+  FinanceInvestor,
+  CreateFinanceInvestorInput,
+  UpdateFinanceInvestorInput
+> {
+  constructor(client: AxiosInstance) {
+    super('finance/investors', client)
+  }
+
+  /** Every investor with balances, totals and the check line. */
+  async summary(options: { projectId: string }): Promise<FinanceInvestorsSummary> {
+    const res = await this.client.get('/finance/investors/summary', {
+      params: { projectId: options.projectId },
+    })
+    return res.data.data ?? res.data
+  }
+
+  /** One investor with its balance. */
+  async detail(options: { id: string }): Promise<FinanceInvestorWithBalance> {
+    const res = await this.client.get(`/finance/investors/${options.id}`)
+    return res.data.data ?? res.data
+  }
+}
+
 /**
  * Finance API facade. Use sub-repositories for CRUD and document ops; top-level
  * helpers cover AR collection and reports.
@@ -234,6 +298,8 @@ export class FinanceRepository {
   readonly customerPayments: CustomerPaymentRepository
   readonly expenses: ExpenseRepository
   readonly expenseCategories: ExpenseCategoryRepository
+  readonly transfers: FinanceTransferRepository
+  readonly investors: FinanceInvestorRepository
   readonly client: AxiosInstance
 
   constructor(client: AxiosInstance) {
@@ -247,6 +313,14 @@ export class FinanceRepository {
     this.customerPayments = new CustomerPaymentRepository(client)
     this.expenses = new ExpenseRepository(client)
     this.expenseCategories = new ExpenseCategoryRepository(client)
+    this.transfers = new FinanceTransferRepository(client)
+    this.investors = new FinanceInvestorRepository(client)
+  }
+
+  /** Cash in or out on one wallet; with an investor it is their capital or withdrawal. */
+  async walletFlow(input: WalletFlowInput): Promise<WalletFlowResult> {
+    const res = await this.client.post('/finance/wallets/flow', input)
+    return res.data.data ?? res.data
   }
 
   listSuppliers(options?: {
