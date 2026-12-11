@@ -1273,9 +1273,13 @@ export interface SecurityBrowserOption extends SecurityRule {
   match?: SecurityMatch
 }
 
-/** "Same connection": same IP + products + wilaya within `ttl` seconds. */
+/**
+ * "Same connection": the same IP ordered in this store within `ttl` seconds. `match`
+ * `anyProduct` (default) catches any order; `sameProducts` only the same products + wilaya.
+ */
 export interface SecurityConnectionOption extends SecurityRule {
   ttl?: number | null
+  match?: SecurityMatch
 }
 
 /** "Too fast to be human": submitted less than `duration` seconds after the page opened. */
