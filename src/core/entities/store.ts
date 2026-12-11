@@ -1312,6 +1312,13 @@ export interface SecurityOptions {
   unverified?: SecurityRule | null
   /** The phone refused a delivery before. */
   history?: SecurityRule | null
+  /**
+   * "Network changed" (Feeef Cloud Guard only, opt-in, not part of any level): the order came
+   * from another internet network than the one that opened the order form. `warning` flags it;
+   * `block` flags one change and refuses a form session used from several networks. `fake` is
+   * not accepted.
+   */
+  visit?: SecurityRule | null
   countries?: SecurityCountriesOption | null
   sources?: SecuritySourcesOption | null
 }
