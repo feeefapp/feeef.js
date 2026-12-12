@@ -1,3 +1,4 @@
+import type { BillingPrices, PriceQuote } from './billing_prices.js'
 import { type AxiosInstance } from 'axios'
 import { ModelRepository, type ListResponse } from './repository.js'
 import {
@@ -94,8 +95,18 @@ export interface PlanCheckoutInput {
 }
 
 /** `POST /stores/:id/subscription/checkout`. `payWith: 'cloud'` → open `checkoutUrl`, poll `planInvoice`. */
+/** The server's price for a plan checkout. */
+export interface PlanCheckoutQuote {
+  plan: string
+  months: number
+  cost: number
+  originalCost: number
+  discountPercent: number
+  price: PriceQuote
+}
+
 export type PlanCheckoutResult =
-  | { success: true; payWith: 'wallet'; subscription: any; quote: Record<string, any> }
+  | { success: true; payWith: 'wallet'; subscription: any; quote: PlanCheckoutQuote }
   | {
       success: true
       payWith: 'cloud'
@@ -103,7 +114,7 @@ export type PlanCheckoutResult =
       invoiceId: string
       cloudSubscriptionId: string
       amount: number
-      quote: Record<string, any>
+      quote: PlanCheckoutQuote
     }
 
 export interface PlanInvoiceStatus {
@@ -333,6 +344,17 @@ export class StoreRepository extends ModelRepository<
       body,
       idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined
     )
+    return res.data
+  }
+
+  /**
+   * What every plan term and paid integration costs this store's owner now, with running
+   * sales and an optional promo `code` applied.
+   */
+  async billingPrices(storeId: string, code?: string | null): Promise<BillingPrices> {
+    const res = await this.client.get(`/${this.resource}/${storeId}/billing/prices`, {
+      params: code?.trim() ? { code: code.trim() } : undefined,
+    })
     return res.data
   }
 

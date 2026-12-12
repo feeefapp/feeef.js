@@ -1,3 +1,4 @@
+import type { SubscriptionDiscount } from '../../feeef/repositories/billing_prices.js'
 import { DEFAULT_PIXEL_RULES, pixelCheckoutEvents, type PixelEvents } from './pixel_events.js'
 import type { CustomFieldType, CustomFieldVisibility, FileKind } from '../custom_fields.js'
 import { type EmbaddedAddress } from '../embadded/address.js'
@@ -1614,6 +1615,8 @@ export interface StoreIntegrationSubscription {
   autoRenew: boolean
   failedAttempts: number
   nextRetryAt: DateTime | null
+  /** The offer this subscription was bought with, while it still matters. */
+  discount?: SubscriptionDiscount | null
 }
 
 export interface StoreSubscription {

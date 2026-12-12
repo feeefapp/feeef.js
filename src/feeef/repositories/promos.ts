@@ -1,11 +1,11 @@
 import { type AxiosInstance } from 'axios'
 
 /**
- * Promo entity (list item from GET /promos).
+ * An offer (list item from GET /promos): a promo code, or an automatic sale when `code` is null.
  */
 export interface PromoEntity {
   id: string
-  code: string
+  code: string | null
   discount: Array<[number, number]>
   strict: boolean
   min_months: number | null
@@ -16,6 +16,20 @@ export interface PromoEntity {
   referral_id: string | null
   /** Influencer commission keyframes [[months, percent], ...] of post-discount amount. `null` = platform default. */
   commission: Array<[number, number]> | null
+  /** Display name per locale `{ ar, fr, en }` (required for automatic sales). */
+  label: Record<string, string> | null
+  /** `plan:pro`, `plan:*`, `integration:inventory`, `integration:*`. */
+  applies_to: string[]
+  /** Fixed DZD off each discounted period; null = percent keyframes (`discount`). */
+  amount_off: number | null
+  /** Discounted billing periods; null = every period. */
+  periods: number | null
+  /** On top of the multi-month discount (true) or the better of the two. */
+  stack: boolean
+  /** Uses per user; null = unlimited. */
+  max_per_user: number | null
+  new_customers_only: boolean
+  active: boolean
   created_at: string
   updated_at: string
 }
@@ -30,6 +44,9 @@ export interface PromoValidationResult {
   discount?: Array<[number, number]>
   strict?: boolean
   minMonths?: number
+  appliesTo?: string[]
+  amountOff?: number | null
+  periods?: number | null
 }
 
 /**
@@ -46,7 +63,8 @@ export interface PromoListResponse {
  * Input for creating a promo.
  */
 export interface PromoCreateInput {
-  code: string
+  /** null / omitted = automatic sale (needs `label`). */
+  code?: string | null
   discount: Array<[number, number]>
   strict: boolean
   min_months?: number | null
@@ -55,6 +73,14 @@ export interface PromoCreateInput {
   ends_at?: string | null
   referral_id?: string | null
   commission?: Array<[number, number]> | null
+  label?: Record<string, string> | null
+  applies_to?: string[]
+  amount_off?: number | null
+  periods?: number | null
+  stack?: boolean
+  max_per_user?: number | null
+  new_customers_only?: boolean
+  active?: boolean
 }
 
 /**
