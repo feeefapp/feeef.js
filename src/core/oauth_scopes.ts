@@ -29,6 +29,9 @@ export const MEMBER_SCOPES = [
   'finance.read',
   'inventory',
   'inventory.read',
+  /** Team inbox (WhatsApp & SMS threads): `inbox` replies, assigns, notes; `inbox.read` only reads. */
+  'inbox',
+  'inbox.read',
 ] as const
 
 export type MemberScope = (typeof MEMBER_SCOPES)[number]

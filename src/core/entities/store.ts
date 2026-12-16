@@ -1441,6 +1441,8 @@ export interface ConfermerPermissions {
   canSeeAllOrders?: boolean
   canAssignOrder?: boolean
   canReAssignOrder?: boolean
+  /** Read every inbox thread, not only the ones assigned to them (replies stay on their own). */
+  canSeeAllThreads?: boolean
   metadata?: Record<string, any>
 }
 
@@ -1458,7 +1460,8 @@ export type ConnectorAuth =
   | { authType: 'apiKey'; apiKey?: string }
   | { authType: 'public'; baseUrl?: string }
 
-export type ConnectorType = 'shopify' | 'youcan' | 'google_sheets' | 'facebook_leads'
+export type ConnectorType =
+  'shopify' | 'youcan' | 'google_sheets' | 'facebook_leads' | 'tiktok_leads'
 
 export type ConnectorStatus = 'connected' | 'reauth_needed' | 'uninstalled' | 'error'
 

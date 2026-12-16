@@ -91,7 +91,9 @@ export function isSaleRunning(sale: Pick<PublicSale, 'startsAt' | 'endsAt'>, now
 /** The quote of plan `planId` (`pro`, `ultra`, `free`) for `months`. */
 export function planQuote(prices: BillingPrices, planId: string, months: number) {
   const id = planId === 'premium' || planId === 'vip' ? 'pro' : planId
-  return prices.plans.find((q) => q.target === `plan:${id}` && (id === 'free' || q.months === months))
+  return prices.plans.find(
+    (q) => q.target === `plan:${id}` && (id === 'free' || q.months === months)
+  )
 }
 
 export function integrationQuote(prices: BillingPrices, integrationId: string) {

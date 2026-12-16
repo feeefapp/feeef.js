@@ -1,0 +1,254 @@
+/**
+ * Team inbox SDK — request shapes sent by `ff.messaging` (no network: axios adapter) and the
+ * live channel helper. Protects: routes under `stores/:id/messaging`, list filters as comma
+ * lists, no `actor` / `author` in any body (the server sets them), idempotency keys, and the
+ * hint-only live events.
+ */
+import { test } from '@japa/runner'
+import axios from 'axios'
+import { FeeeF } from '../../src/feeef/feeef.js'
+import { inboxChannel } from '../../src/feeef/repositories/messaging.js'
+import { MEMBER_SCOPES } from '../../src/core/oauth_scopes.js'
+
+function recorder(response: unknown = { object: 'list', data: [], next_cursor: null }) {
+  const calls: {
+    method: string
+    url: string
+    params?: unknown
+    body?: unknown
+    headers: Record<string, string>
+  }[] = []
+  const client = axios.create({
+    adapter: async (config) => {
+      const headers: Record<string, string> = {}
+      for (const [k, v] of Object.entries(config.headers?.toJSON?.() ?? {})) {
+        if (typeof v === 'string') headers[k] = v
+      }
+      calls.push({
+        method: String(config.method).toUpperCase(),
+        url: String(config.url),
+        params: config.params,
+        body:
+          typeof config.data === 'string' && config.data ? JSON.parse(config.data) : config.data,
+        headers,
+      })
+      return { config, data: response, status: 200, statusText: 'OK', headers: {} }
+    },
+  })
+  const feeef = new FeeeF({ apiKey: 'fixture', baseURL: 'https://feeef.test/v1', client })
+  return { feeef, calls }
+}
+
+test.group('ff.messaging.conversations', () => {
+  test('list sends filters as query, lists as comma lists, nothing empty', async ({ assert }) => {
+    const { feeef, calls } = recorder()
+    await feeef.messaging.conversations.list('s1', {
+      status: ['open', 'pending'],
+      unread: true,
+      window_open: false,
+      q: '',
+      ref: 'order:9',
+      limit: 20,
+    })
+    assert.equal(calls[0].method, 'GET')
+    assert.equal(calls[0].url, '/stores/s1/messaging/conversations')
+    assert.deepEqual(calls[0].params, {
+      status: 'open,pending',
+      unread: true,
+      window_open: false,
+      ref: 'order:9',
+      limit: 20,
+    })
+  })
+
+  test('counts, get, update, refs and the thread routes', async ({ assert }) => {
+    const { feeef, calls } = recorder({})
+    const c = feeef.messaging.conversations
+    await c.counts('s1', 'assignee', { status: 'open' })
+    await c.get('s1', 'cvs_1')
+    await c.update('s1', 'cvs_1', { assignee: 'user:7', labels_add: ['vip'], revision: 3 })
+    await c.addRefs('s1', 'cvs_1', ['order:9'], { idempotencyKey: 'key-12345678' })
+    await c.removeRef('s1', 'cvs_1', 'order:9')
+    await c.timeline('s1', 'cvs_1', { include: ['messages', 'notes'], limit: 10 })
+    await c.messages('s1', 'cvs_1', { cursor: 'abc' })
+    await c.activity('s1', 'cvs_1', { kind: ['assigned', 'labels_changed'] })
+    await c.markRead('s1', 'cvs_1', 'mmsg_5')
+    await c.typing('s1', 'cvs_1')
+
+    const rows = calls.map((call) => `${call.method} ${call.url}`)
+    assert.deepEqual(rows, [
+      'GET /stores/s1/messaging/conversations/counts',
+      'GET /stores/s1/messaging/conversations/cvs_1',
+      'PATCH /stores/s1/messaging/conversations/cvs_1',
+      'POST /stores/s1/messaging/conversations/cvs_1/refs',
+      'DELETE /stores/s1/messaging/conversations/cvs_1/refs/order%3A9',
+      'GET /stores/s1/messaging/conversations/cvs_1/timeline',
+      'GET /stores/s1/messaging/conversations/cvs_1/messages',
+      'GET /stores/s1/messaging/conversations/cvs_1/activity',
+      'POST /stores/s1/messaging/conversations/cvs_1/read',
+      'POST /stores/s1/messaging/conversations/cvs_1/typing',
+    ])
+    assert.deepEqual(calls[0].params, { status: 'open', group_by: 'assignee' })
+    assert.deepEqual(calls[2].body, { assignee: 'user:7', labels_add: ['vip'], revision: 3 })
+    assert.equal(calls[3].headers['Idempotency-Key'], 'key-12345678')
+    assert.deepEqual(calls[5].params, { include: 'messages,notes', limit: 10 })
+    assert.deepEqual(calls[7].params, { kind: 'assigned,labels_changed' })
+    assert.deepEqual(calls[8].body, { up_to: 'mmsg_5' })
+  })
+
+  test('send posts the reply as given; the SDK never adds an actor', async ({ assert }) => {
+    const { feeef, calls } = recorder({ id: 'mmsg_1' })
+    await feeef.messaging.conversations.send(
+      's1',
+      'cvs_1',
+      { content: { type: 'text', text: 'hi' }, refs: ['order:9'], reply_to: 'mmsg_0' },
+      { idempotencyKey: 'send-12345678' }
+    )
+    assert.equal(calls[0].url, '/stores/s1/messaging/conversations/cvs_1/messages')
+    assert.deepEqual(calls[0].body, {
+      content: { type: 'text', text: 'hi' },
+      refs: ['order:9'],
+      reply_to: 'mmsg_0',
+    })
+    assert.equal(calls[0].headers['Idempotency-Key'], 'send-12345678')
+  })
+})
+
+test.group('ff.messaging notes, contacts, messages, batch', () => {
+  test('notes', async ({ assert }) => {
+    const { feeef, calls } = recorder({})
+    await feeef.messaging.notes.list('s1', 'cvs_1', { limit: 5 })
+    await feeef.messaging.notes.create('s1', 'cvs_1', { body: 'call', mentions: ['user:2'] })
+    await feeef.messaging.notes.update('s1', 'cvs_1', 'mnote_1', { body: 'x', revision: 1 })
+    await feeef.messaging.notes.delete('s1', 'cvs_1', 'mnote_1')
+    assert.deepEqual(
+      calls.map((call) => `${call.method} ${call.url}`),
+      [
+        'GET /stores/s1/messaging/conversations/cvs_1/notes',
+        'POST /stores/s1/messaging/conversations/cvs_1/notes',
+        'PATCH /stores/s1/messaging/conversations/cvs_1/notes/mnote_1',
+        'DELETE /stores/s1/messaging/conversations/cvs_1/notes/mnote_1',
+      ]
+    )
+    assert.deepEqual(calls[1].body, { body: 'call', mentions: ['user:2'] })
+  })
+
+  test('contacts', async ({ assert }) => {
+    const { feeef, calls } = recorder({})
+    const c = feeef.messaging.contacts
+    await c.list('s1', { phone: '0555123456', ref: ['order:1', 'order:2'] })
+    await c.get('s1', 'ctc_1')
+    await c.update('s1', 'ctc_1', { name: 'Karim' })
+    await c.setConsent('s1', 'ctc_1', { purpose: 'marketing', channel: 'sms', state: 'opted_in' })
+    await c.addRefs('s1', 'ctc_1', ['order:1'])
+    await c.removeRef('s1', 'ctc_1', 'order:1')
+    assert.deepEqual(
+      calls.map((call) => `${call.method} ${call.url}`),
+      [
+        'GET /stores/s1/messaging/contacts',
+        'GET /stores/s1/messaging/contacts/ctc_1',
+        'PATCH /stores/s1/messaging/contacts/ctc_1',
+        'POST /stores/s1/messaging/contacts/ctc_1/consent',
+        'POST /stores/s1/messaging/contacts/ctc_1/refs',
+        'DELETE /stores/s1/messaging/contacts/ctc_1/refs/order%3A1',
+      ]
+    )
+    assert.deepEqual(calls[0].params, { phone: '0555123456', ref: 'order:1,order:2' })
+    assert.deepEqual(calls[3].body, { purpose: 'marketing', channel: 'sms', state: 'opted_in' })
+  })
+
+  test('message history by order and batch sends', async ({ assert }) => {
+    const { feeef, calls } = recorder({})
+    await feeef.messaging.messages.list('s1', { ref: 'order:9', direction: 'outbound' })
+    await feeef.messaging.batch.send('s1', {
+      items: [{ to: '0555123456', content: { type: 'text', text: 'x' }, refs: ['order:9'] }],
+    })
+    assert.equal(calls[0].url, '/stores/s1/messaging/messages')
+    assert.deepEqual(calls[0].params, { ref: 'order:9', direction: 'outbound' })
+    assert.equal(calls[1].method, 'POST')
+    assert.equal(calls[1].url, '/stores/s1/messaging/messages/batch')
+  })
+})
+
+test.group('ff.messaging.live', () => {
+  test('subscribes to the store inbox channel and passes only well-formed hints', async ({
+    assert,
+  }) => {
+    let handler: (message: unknown) => void = () => {}
+    const state = { channel: '', created: 0, deleted: 0 }
+    const transmit = {
+      subscription: (channel: string) => {
+        state.channel = channel
+        return {
+          onMessage: (fn: (message: unknown) => void) => (handler = fn),
+          create: async () => void state.created++,
+          delete: async () => void state.deleted++,
+        }
+      },
+    }
+    const { feeef } = recorder()
+    const events: unknown[] = []
+    const live = await feeef.messaging.live(transmit as never, 's1', (e) => events.push(e))
+    assert.equal(state.channel, inboxChannel('s1'))
+    assert.equal(state.channel, 'stores/s1/inbox')
+    assert.equal(state.created, 1)
+
+    handler({
+      event: 'updated',
+      data: { type: 'conversation.assigned', id: 'cvs_1', revision: 4, updatedAt: 'now' },
+    })
+    handler({ event: 'updated', data: { type: 7 } })
+    handler(null)
+    assert.deepEqual(events, [
+      { type: 'conversation.assigned', id: 'cvs_1', revision: 4, updatedAt: 'now' },
+    ])
+    await live.stop()
+    assert.equal(state.deleted, 1)
+  })
+})
+
+test.group('inbox scopes', () => {
+  test('the scope catalog has inbox and inbox.read', ({ assert }) => {
+    assert.includeMembers([...MEMBER_SCOPES], ['inbox', 'inbox.read'])
+  })
+})
+
+test.group('ff.messaging.spend', () => {
+  test('prices, spend and the cap use the store routes; the cap has no applies_to', async ({
+    assert,
+  }) => {
+    const { feeef, calls } = recorder({ object: 'list', data: [{ unit_micros: '1000' }] })
+    assert.deepEqual(await feeef.messaging.spend.prices('s1', 'DZ'), [{ unit_micros: '1000' }])
+    await feeef.messaging.spend.get('s1', 7)
+    await feeef.messaging.spend.get('s1')
+    await feeef.messaging.spend.setCap('s1', {
+      daily_cap_micros: '5000000',
+      verifications_bypass_cap: true,
+    })
+    await feeef.messaging.spend.setCap('s1', { daily_cap_micros: null })
+    assert.deepEqual(
+      calls.map((c) => `${c.method} ${c.url}`),
+      [
+        'GET /stores/s1/messaging/prices',
+        'GET /stores/s1/messaging/spend',
+        'GET /stores/s1/messaging/spend',
+        'PUT /stores/s1/messaging/spend/cap',
+        'PUT /stores/s1/messaging/spend/cap',
+      ]
+    )
+    assert.deepEqual(calls[0]!.params, { country: 'DZ' })
+    assert.deepEqual(calls[1]!.params, { days: 7 })
+    assert.deepEqual(calls[2]!.params, {})
+    assert.deepEqual(calls[3]!.body, {
+      daily_cap_micros: '5000000',
+      verifications_bypass_cap: true,
+    })
+    assert.deepEqual(calls[4]!.body, { daily_cap_micros: null })
+  })
+
+  test('contact search sends q', async ({ assert }) => {
+    const { feeef, calls } = recorder()
+    await feeef.messaging.contacts.list('s1', { q: '0555' })
+    assert.deepEqual(calls[0]!.params, { q: '0555' })
+  })
+})

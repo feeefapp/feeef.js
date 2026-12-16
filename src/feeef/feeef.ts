@@ -20,6 +20,7 @@ import { CurrencyRepository } from './repositories/currencies.js'
 import { FeedbackRepository } from './repositories/feedbacks.js'
 import { InventoryRepository } from './repositories/inventory.js'
 import { FinanceRepository } from './repositories/finance.js'
+import { MessagingRepository } from './repositories/messaging.js'
 import { ImagePromptTemplatesRepository } from './repositories/image_prompt_templates.js'
 import { PackagesRepository } from './repositories/packages.js'
 import { ImageGenerationsRepository } from './repositories/image_generations.js'
@@ -206,6 +207,11 @@ export class FeeeF {
   finance: FinanceRepository
 
   /**
+   * The store's team inbox: conversations, notes, contacts, batch sends and live hints.
+   */
+  messaging: MessagingRepository
+
+  /**
    * The cart service for managing the cart.
    */
   cart: CartService
@@ -277,6 +283,7 @@ export class FeeeF {
     this.feedbacks = new FeedbackRepository(this.client)
     this.inventory = new InventoryRepository(this.client)
     this.finance = new FinanceRepository(this.client)
+    this.messaging = new MessagingRepository(this.client)
 
     // Initialize services
     this.cart = new CartService()
