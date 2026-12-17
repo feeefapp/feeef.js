@@ -175,7 +175,10 @@ export class UserRepository extends ModelRepository<
    */
   async me(): Promise<AuthResponse> {
     const res = await this.client.get(`/${this.resource}/auth`)
-    this.auth = res.data
+    // `/users/auth` returns the token's metadata, not its secret: keep the secret this client
+    // signed in with, or the setter would drop the Authorization header.
+    const secret = this._auth?.token?.token
+    this.auth = { ...res.data, token: { ...res.data.token, token: res.data.token?.token ?? secret } }
     return this.auth!
   }
 
