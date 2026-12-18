@@ -17,11 +17,7 @@ export type InboxRef = string
 
 /** What an account is. `channel` is derived from it. */
 export type AccountKind =
-  | 'whatsapp_business'
-  | 'whatsapp_qr'
-  | 'telegram_bot'
-  | 'sms'
-  | 'telegram_gateway'
+  'whatsapp_business' | 'whatsapp_qr' | 'telegram_bot' | 'sms' | 'telegram_gateway'
 
 export type MessagingChannel = 'whatsapp' | 'telegram' | 'sms'
 

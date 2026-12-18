@@ -15,7 +15,9 @@ const meAdapter: AxiosAdapter = async (config) => ({
 })
 
 test.group('UserRepository.me', () => {
-  test('keeps the bearer token when /users/auth returns only token metadata', async ({ assert }) => {
+  test('keeps the bearer token when /users/auth returns only token metadata', async ({
+    assert,
+  }) => {
     const client = axios.create({ adapter: meAdapter })
     const users = new UserRepository(client)
     ;(users as unknown as { auth: unknown }).auth = {

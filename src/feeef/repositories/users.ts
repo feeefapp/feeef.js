@@ -178,7 +178,10 @@ export class UserRepository extends ModelRepository<
     // `/users/auth` returns the token's metadata, not its secret: keep the secret this client
     // signed in with, or the setter would drop the Authorization header.
     const secret = this._auth?.token?.token
-    this.auth = { ...res.data, token: { ...res.data.token, token: res.data.token?.token ?? secret } }
+    this.auth = {
+      ...res.data,
+      token: { ...res.data.token, token: res.data.token?.token ?? secret },
+    }
     return this.auth!
   }
 

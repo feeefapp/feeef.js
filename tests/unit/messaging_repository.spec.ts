@@ -175,7 +175,9 @@ test.group('ff.messaging notes, contacts, messages, batch', () => {
     const body = { account: 'snd_1', to: '0555123456', content: { type: 'text', text: 'x' } }
     const check = await feeef.messaging.messages.check('s1', body)
     assert.isTrue(check.ok)
-    await feeef.messaging.contacts.merge('s1', 'ctc_1', 'ctc_2', { idempotencyKey: 'merge-12345678' })
+    await feeef.messaging.contacts.merge('s1', 'ctc_1', 'ctc_2', {
+      idempotencyKey: 'merge-12345678',
+    })
     assert.equal(calls[0].method, 'POST')
     assert.equal(calls[0].url, '/stores/s1/messaging/messages/check')
     assert.deepEqual(calls[0].body, body)
@@ -288,7 +290,10 @@ test.group('ff.messaging.accounts', () => {
       data: { id: 'acc_qr', kind: 'whatsapp_qr' },
       pairing: { state: 'pairing', qr: '2@qr' },
     })
-    const out = await feeef.messaging.accounts.connect('s1', CreateAccount.whatsappQr({ name: 'Shop' }))
+    const out = await feeef.messaging.accounts.connect(
+      's1',
+      CreateAccount.whatsappQr({ name: 'Shop' })
+    )
     assert.equal(calls[0].method, 'POST')
     assert.equal(calls[0].url, '/stores/s1/messaging/accounts')
     assert.deepEqual(calls[0].body, { kind: 'whatsapp_qr', name: 'Shop' })
