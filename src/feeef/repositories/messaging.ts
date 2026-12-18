@@ -3,6 +3,7 @@ import type { Subscription, Transmit } from '@adonisjs/transmit-client'
 import type {
   BatchSendInput,
   BatchSendResult,
+  ConnectedAccount,
   ConsentInput,
   ContactFilters,
   Conversation,
@@ -19,6 +20,7 @@ import type {
   InboxRef,
   MessageCheck,
   MessageFilters,
+  MessagingAccounts,
   MessagingPrice,
   MessagingSpend,
   NoteInput,
@@ -26,6 +28,8 @@ import type {
   SpendCapInput,
   ThreadSendInput,
   TimelineItem,
+  CreateAccount,
+  WhatsAppPairing,
 } from '../../core/entities/messaging.js'
 import type { RealtimeCrudEvent } from '../../realtime/crud_event.js'
 
@@ -321,7 +325,7 @@ export class InboxMessagesRepository {
 
   /**
    * Preflight (`inbox.reply`): would this send be accepted, on which account, at what price.
-   * Sends nothing. Same body as a first message (`sender`, `to`, `content`) or a batch (`items`).
+   * Sends nothing. Same body as a first message (`account`, `to`, `content`) or a batch (`items`).
    */
   async check(storeId: string, input: Record<string, unknown>): Promise<MessageCheck> {
     const res = await this.client.post(`${base(storeId)}/messages/check`, input)
@@ -369,6 +373,68 @@ export class MessagingSpendRepository {
   }
 }
 
+/**
+ * The store's messaging accounts (WhatsApp Business, WhatsApp by QR, Telegram bot, SMS) under
+ * `stores/:storeId/messaging/accounts`. Needs `store.integrations`. These routes speak camelCase;
+ * the inbox's wire is snake_case.
+ */
+export class MessagingAccountsRepository {
+  constructor(private readonly client: AxiosInstance) {}
+
+  /** Every account the store may use (its own and the shared ones, by `owner`) and the kinds it can add. */
+  async list(storeId: string): Promise<MessagingAccounts> {
+    const res = await this.client.get(`${base(storeId)}/accounts`)
+    return res.data
+  }
+
+  /**
+   * Connects an account: `connect(storeId, CreateAccount.telegramBot({ botToken }))`. It joins no
+   * list: save `store.integrations.messaging` (`confirmation.accounts`, `updates.accounts`)
+   * afterwards. A QR number answers with its first `pairing`; `delete` the pending account if the
+   * merchant gives up.
+   */
+  async connect(storeId: string, input: CreateAccount): Promise<ConnectedAccount> {
+    const res = await this.client.post(`${base(storeId)}/accounts`, input)
+    return { account: res.data.data, pairing: res.data.pairing ?? null }
+  }
+
+  /** Removes one of the store's own accounts; the backend takes it out of every list of its settings. */
+  async delete(storeId: string, accountId: string): Promise<void> {
+    await this.client.delete(`${base(storeId)}/accounts/${enc(accountId)}`)
+  }
+
+  /**
+   * Where linking a QR number stands. With `phone` (country code, digits) it returns the `code`
+   * to type on the phone instead of a QR. Poll every 2 seconds while the QR is shown; on a
+   * disconnected number it restarts the pairing.
+   */
+  async pairing(storeId: string, accountId: string, phone?: string): Promise<WhatsAppPairing> {
+    const digits = phone?.replace(/\D/g, '')
+    const res = await this.client.get(`${base(storeId)}/accounts/${enc(accountId)}/pairing`, {
+      params: query({ phone: digits }),
+    })
+    return res.data.data
+  }
+
+  /** Reads a WhatsApp Business account's templates from Meta again (new approvals show up after this). */
+  async syncTemplates(storeId: string, accountId: string): Promise<Record<string, unknown>> {
+    const res = await this.client.post(
+      `${base(storeId)}/accounts/${enc(accountId)}/sync-templates`,
+      {}
+    )
+    return res.data.data ?? {}
+  }
+
+  /**
+   * "Connect with Facebook" (WhatsApp Embedded Signup): a page URL, valid 20 minutes, to open in a
+   * browser; the merchant signs in there and the page connects the number. Reload `list` afterwards.
+   */
+  async whatsappSignup(storeId: string): Promise<{ url: string; expiresAt: string }> {
+    const res = await this.client.post(`${base(storeId)}/accounts/whatsapp-signup`)
+    return res.data.data
+  }
+}
+
 /** Channel of the store's inbox hints (`stores/:storeId/inbox`). */
 export const inboxChannel = (storeId: string) => `stores/${storeId}/inbox`
 
@@ -376,7 +442,8 @@ export const inboxChannel = (storeId: string) => `stores/${storeId}/inbox`
 export type InboxLive = { subscription: Subscription; stop: () => Promise<void> }
 
 /**
- * `ff.messaging`: the store's team inbox (WhatsApp & SMS threads, notes, contacts).
+ * `ff.messaging`: the store's team inbox (WhatsApp, Telegram & SMS threads, notes, contacts) and
+ * its messaging `accounts`.
  * Needs `inbox.read` / `inbox.reply` / `inbox.assign` / `inbox.bulk` / `contacts.read` on the
  * store; the server decides which threads a member sees.
  */
@@ -387,6 +454,7 @@ export class MessagingRepository {
   readonly messages: InboxMessagesRepository
   readonly batch: MessagingBatchRepository
   readonly spend: MessagingSpendRepository
+  readonly accounts: MessagingAccountsRepository
 
   constructor(client: AxiosInstance) {
     this.conversations = new ConversationsRepository(client)
@@ -395,6 +463,7 @@ export class MessagingRepository {
     this.messages = new InboxMessagesRepository(client)
     this.batch = new MessagingBatchRepository(client)
     this.spend = new MessagingSpendRepository(client)
+    this.accounts = new MessagingAccountsRepository(client)
   }
 
   /**

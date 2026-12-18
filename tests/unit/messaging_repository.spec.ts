@@ -9,6 +9,7 @@ import axios from 'axios'
 import { FeeeF } from '../../src/feeef/feeef.js'
 import { inboxChannel } from '../../src/feeef/repositories/messaging.js'
 import { MEMBER_SCOPES } from '../../src/core/oauth_scopes.js'
+import { CreateAccount } from '../../src/core/entities/messaging.js'
 
 function recorder(response: unknown = { object: 'list', data: [], next_cursor: null }) {
   const calls: {
@@ -171,7 +172,7 @@ test.group('ff.messaging notes, contacts, messages, batch', () => {
 
   test('check sends nothing; merge folds a contact into another', async ({ assert }) => {
     const { feeef, calls } = recorder({ object: 'messaging.message_check', ok: true, results: [] })
-    const body = { sender: 'snd_1', to: '0555123456', content: { type: 'text', text: 'x' } }
+    const body = { account: 'snd_1', to: '0555123456', content: { type: 'text', text: 'x' } }
     const check = await feeef.messaging.messages.check('s1', body)
     assert.isTrue(check.ok)
     await feeef.messaging.contacts.merge('s1', 'ctc_1', 'ctc_2', { idempotencyKey: 'merge-12345678' })
@@ -264,5 +265,89 @@ test.group('ff.messaging.spend', () => {
     const { feeef, calls } = recorder()
     await feeef.messaging.contacts.list('s1', { q: '0555' })
     assert.deepEqual(calls[0]!.params, { q: '0555' })
+  })
+})
+
+test.group('ff.messaging.accounts', () => {
+  test('list reads accounts and the kinds that can be added', async ({ assert }) => {
+    const { feeef, calls } = recorder({
+      data: [{ id: 'acc_1', kind: 'whatsapp_qr', owner: 'project', fix: 'rescan' }],
+      connect: [{ kind: 'whatsapp_business', via: ['facebook', 'token'] }],
+    })
+    const accounts = await feeef.messaging.accounts.list('s1')
+    assert.equal(calls[0].method, 'GET')
+    assert.equal(calls[0].url, '/stores/s1/messaging/accounts')
+    assert.equal(accounts.data[0].fix, 'rescan')
+    assert.deepEqual(accounts.connect[0].via, ['facebook', 'token'])
+  })
+
+  test('connect posts one tagged body per kind and returns the pairing of a QR number', async ({
+    assert,
+  }) => {
+    const { feeef, calls } = recorder({
+      data: { id: 'acc_qr', kind: 'whatsapp_qr' },
+      pairing: { state: 'pairing', qr: '2@qr' },
+    })
+    const out = await feeef.messaging.accounts.connect('s1', CreateAccount.whatsappQr({ name: 'Shop' }))
+    assert.equal(calls[0].method, 'POST')
+    assert.equal(calls[0].url, '/stores/s1/messaging/accounts')
+    assert.deepEqual(calls[0].body, { kind: 'whatsapp_qr', name: 'Shop' })
+    assert.equal(out.account.id, 'acc_qr')
+    assert.equal(out.pairing?.qr, '2@qr')
+
+    const plain = recorder({ data: { id: 'acc_tg', kind: 'telegram_bot' } })
+    const tg = await plain.feeef.messaging.accounts.connect(
+      's1',
+      CreateAccount.telegramBot({ botToken: '123:abc' })
+    )
+    assert.deepEqual(plain.calls[0].body, { kind: 'telegram_bot', botToken: '123:abc' })
+    assert.isNull(tg.pairing)
+
+    assert.deepEqual(
+      CreateAccount.whatsappBusinessToken({
+        phoneNumberId: '1',
+        wabaId: '2',
+        accessToken: 't',
+        appSecret: 's',
+      }),
+      {
+        kind: 'whatsapp_business',
+        via: 'token',
+        phoneNumberId: '1',
+        wabaId: '2',
+        accessToken: 't',
+        appSecret: 's',
+      }
+    )
+    assert.deepEqual(CreateAccount.whatsappBusinessFacebook({ code: 'c' }), {
+      kind: 'whatsapp_business',
+      via: 'facebook',
+      code: 'c',
+    })
+    assert.deepEqual(CreateAccount.sms({ accountSid: 'AC', authToken: 't', from: 'SHOP' }), {
+      kind: 'sms',
+      accountSid: 'AC',
+      authToken: 't',
+      from: 'SHOP',
+    })
+  })
+
+  test('delete, pairing, sync-templates and signup hit their routes', async ({ assert }) => {
+    const { feeef, calls } = recorder({ data: { state: 'pairing', code: 'ABCD1234' } })
+    await feeef.messaging.accounts.delete('s1', 'acc_1')
+    const pairing = await feeef.messaging.accounts.pairing('s1', 'acc_1', '+213 555 12 34 56')
+    await feeef.messaging.accounts.syncTemplates('s1', 'acc_1')
+    await feeef.messaging.accounts.whatsappSignup('s1')
+    assert.deepEqual(
+      calls.map((c) => `${c.method} ${c.url}`),
+      [
+        'DELETE /stores/s1/messaging/accounts/acc_1',
+        'GET /stores/s1/messaging/accounts/acc_1/pairing',
+        'POST /stores/s1/messaging/accounts/acc_1/sync-templates',
+        'POST /stores/s1/messaging/accounts/whatsapp-signup',
+      ]
+    )
+    assert.deepEqual(calls[1].params, { phone: '213555123456' })
+    assert.equal(pairing.code, 'ABCD1234')
   })
 })

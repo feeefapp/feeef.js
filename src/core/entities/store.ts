@@ -10,6 +10,7 @@ import { type MetaPixelEvent, type SnapchatPixelEvent, type TiktokPixelEvent } f
 import { type UserEntity } from './user.js'
 import { type CategoryEntity } from './category.js'
 import { type DateTime } from 'luxon'
+import type { MessagingIntegration } from './messaging.js'
 
 export interface StoreEntity {
   id: string
@@ -1568,6 +1569,8 @@ export interface StoreIntegrations {
   pages?: StorePagesIntegration
   /** Inbound platform connectors (Shopify, YouCan, Google Sheets, …). */
   connectors?: ConnectorsIntegration
+  /** WhatsApp, Telegram & SMS order messages (Feeef Cloud Messaging). */
+  messaging?: MessagingIntegration
 }
 
 /** Marketplace inventory module (billing + active toggle). */

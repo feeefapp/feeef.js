@@ -15,16 +15,196 @@ export type MemberLabel = `user:${string}`
 /** `type:id` of a record of the store: `order:<id>` or `product:<id>`. */
 export type InboxRef = string
 
-/** The account (a Cloud sender) a conversation belongs to: every message goes through it. */
-export type ConversationSender = {
-  /** `snd_…` */
+/** What an account is. `channel` is derived from it. */
+export type AccountKind =
+  | 'whatsapp_business'
+  | 'whatsapp_qr'
+  | 'telegram_bot'
+  | 'sms'
+  | 'telegram_gateway'
+
+export type MessagingChannel = 'whatsapp' | 'telegram' | 'sms'
+
+/** Whose account it is: the store's own (`project`) or a shared one Feeef runs (`platform`). */
+export type AccountOwner = 'project' | 'platform'
+
+export type AccountStatus = 'connecting' | 'connected' | 'restricted' | 'disconnected' | 'disabled'
+
+/** What the user must do to bring an account back: scan again, or reconnect it. */
+export type AccountFix = 'rescan' | 'reconnect'
+
+/** What an account can do, per kind (Cloud publishes it; never hard-code "WhatsApp needs a template"). */
+export type AccountCapabilities = {
+  start: 'free' | 'template' | 'customer_first'
+  windowHours: number | null
+  content: string[]
+  voice: boolean
+  interactive: boolean
+  maxSizes: Record<string, number>
+  pacing: boolean
+  templates: 'required_outside_window' | 'optional' | 'none'
+}
+
+/** The account a conversation or message belongs to, in the one shape every view uses. */
+export type AccountRef = {
+  /** `snd_…` (the first accounts) or `acc_…`; opaque. */
   id: string
-  /** `meta_whatsapp`, `whatsapp_web`, `telegram_bot` or `twilio`. */
-  provider: string
-  channel: 'whatsapp' | 'telegram' | 'sms'
-  display_name: string
+  kind: AccountKind
+  name: string
   /** The number, the bot's `@username` or the SMS origin. */
   address: string | null
+}
+
+/**
+ * An account of a store (`stores/:storeId/messaging/accounts`): its own, or a shared one Feeef
+ * runs that it may use. Unlike the inbox, the accounts routes speak camelCase.
+ */
+export type MessagingAccount = AccountRef & {
+  /** Derived from `kind`. */
+  channel: MessagingChannel
+  owner: AccountOwner
+  status: AccountStatus
+  fix: AccountFix | null
+  capabilities: AccountCapabilities
+  /**
+   * Public, kind-specific details, never secrets: `whatsapp_business` has `via`, `phoneNumberId`,
+   * `wabaId`, `quality`, `templatesSyncedAt`, `webhookUrl`; `telegram_bot` has `username`, `link`;
+   * `sms` has `from`.
+   */
+  connection: Record<string, unknown>
+  createdAt: string
+  updatedAt: string
+}
+
+/** How a WhatsApp Business account is connected. */
+export type ConnectVia = 'facebook' | 'token'
+
+/** A kind of account the store can add now (`via` only for `whatsapp_business`). */
+export type ConnectOption = { kind: AccountKind; via?: ConnectVia[] }
+
+/** `GET accounts`: every account the store may use, and the kinds it can still add. */
+export type MessagingAccounts = { data: MessagingAccount[]; connect: ConnectOption[] }
+
+/** The body of `POST accounts`, tagged by `kind`; build it with {@link CreateAccount}. */
+export type CreateAccount =
+  | { kind: 'whatsapp_qr'; name?: string }
+  | { kind: 'whatsapp_business'; via: 'facebook'; code: string; name?: string }
+  | {
+      kind: 'whatsapp_business'
+      via: 'token'
+      phoneNumberId: string
+      wabaId: string
+      accessToken: string
+      appSecret: string
+      name?: string
+    }
+  | { kind: 'telegram_bot'; botToken: string; name?: string }
+  | { kind: 'sms'; accountSid: string; authToken: string; from: string; name?: string }
+
+/** One constructor per kind of account: `ff.messaging.accounts.connect(storeId, CreateAccount.telegramBot({ botToken }))`. */
+export const CreateAccount = {
+  /** A WhatsApp number linked by scanning a QR code (or typing a pairing code); no credentials. */
+  whatsappQr: (input: { name?: string } = {}): CreateAccount => ({ kind: 'whatsapp_qr', ...input }),
+  /** A WhatsApp Business number from Meta's one-time Embedded Signup `code`. */
+  whatsappBusinessFacebook: (input: { code: string; name?: string }): CreateAccount => ({
+    kind: 'whatsapp_business',
+    via: 'facebook',
+    ...input,
+  }),
+  /** A WhatsApp Business number from pasted Meta credentials. */
+  whatsappBusinessToken: (input: {
+    phoneNumberId: string
+    wabaId: string
+    accessToken: string
+    appSecret: string
+    name?: string
+  }): CreateAccount => ({ kind: 'whatsapp_business', via: 'token', ...input }),
+  /** A Telegram bot (`botToken` from @BotFather). */
+  telegramBot: (input: { botToken: string; name?: string }): CreateAccount => ({
+    kind: 'telegram_bot',
+    ...input,
+  }),
+  /** SMS through the store's Twilio credentials. */
+  sms: (input: {
+    accountSid: string
+    authToken: string
+    from: string
+    name?: string
+  }): CreateAccount => ({ kind: 'sms', ...input }),
+}
+
+/** Where linking a WhatsApp number by QR code stands (`GET accounts/:id/pairing`). */
+export type WhatsAppPairing = {
+  /** `pairing` (waiting for a scan), `connected` or `logged_out`. */
+  state: 'pairing' | 'connected' | 'logged_out'
+  /** The account's status. */
+  status?: AccountStatus
+  /** Raw QR payload to render as a QR code; it rotates about every 20 seconds. */
+  qr?: string | null
+  qrExpiresAt?: string | null
+  /** With a phone number: the 8-character code to type on the phone instead of scanning. */
+  code?: string | null
+  /** The linked number (digits) once connected. */
+  phone?: string | null
+  name?: string | null
+}
+
+/** What `accounts.connect` answers: the account and, for a QR number, its first pairing. */
+export type ConnectedAccount = { account: MessagingAccount; pairing: WhatsAppPairing | null }
+
+// ── store.integrations.messaging ─────────────────────────────────────────────────────────────
+
+/**
+ * "When the order reaches `on`, send `template` in `locale`" from the first account of the
+ * updates' list that can reach the customer.
+ */
+export type MessagingRule = {
+  id: string
+  /** `phase:<draft|open|pack|ship|done|fail>`, `status:<statusId>` or `paid`. */
+  on: string
+  template: string
+  locale: string
+  /** Slot values in the template's order: `{{chip}}` tokens or text. */
+  variables: string[]
+  /** `user:<id>` of a store member: after the send, an unassigned thread goes to them. */
+  assignTo?: string | null
+  /** Up to 5 labels (`a-z`, digits, `_`) added to the thread after the send. */
+  addLabels?: string[]
+}
+
+/** The order confirmation question: sent when the order is placed, the tap confirms or cancels it. */
+export type MessagingConfirmation = {
+  enabled: boolean
+  /** Account ids, in order (`MessagingAccount.id`): the first that can reach the customer sends. */
+  accounts: string[]
+  /** Always `phase:open`. */
+  on: 'phase:open'
+  template: string
+  locale: string
+  variables: string[]
+  /** Quick-reply ids as Cloud reports them: `q` + position among all the template's buttons. */
+  confirmButton: string
+  cancelButton: string | null
+  /** Catalog statuses to apply; `null` = the store's default confirmed / cancelled status. */
+  confirmStatusId: string | null
+  cancelStatusId: string | null
+  /** Taps after this many hours are recorded but not applied (0.25 to 72). */
+  waitHours: number
+}
+
+/** Order status updates: the rules, sent from the first of `accounts` that can reach the customer. */
+export type MessagingUpdates = {
+  /** Account ids, in order. */
+  accounts: string[]
+  rules: MessagingRule[]
+}
+
+/** `store.integrations.messaging`. */
+export type MessagingIntegration = {
+  active: boolean
+  /** `null` = no confirmation question. */
+  confirmation: MessagingConfirmation | null
+  updates: MessagingUpdates
 }
 
 /** Why a conversation cannot take everything (`CanSend.reason`). */
@@ -60,9 +240,9 @@ export type Conversation = {
   labels: string[]
   refs: InboxRef[]
   /** The account every message of this thread goes through. */
-  sender: ConversationSender
+  account: AccountRef
   /** The account's channel. */
-  channel: 'whatsapp' | 'telegram' | 'sms'
+  channel: MessagingChannel
   /** When the WhatsApp 24-hour window closes (or closed); `null` on accounts without a window. */
   window_expires_at: string | null
   can_send: CanSend
@@ -110,8 +290,9 @@ export type ConversationFilters = {
   unassigned?: boolean
   label?: string | string[]
   ref?: InboxRef | InboxRef[]
-  channel?: 'whatsapp' | 'telegram' | 'sms'
-  sender?: string
+  channel?: MessagingChannel
+  /** An account id. */
+  account?: string
   contact?: string
   unread?: boolean
   window_open?: boolean
@@ -161,7 +342,8 @@ export type InboxMessage = {
   refs: InboxRef[]
   contact: string
   to: string | null
-  sender: string | null
+  /** The account it went through or came in on. */
+  account: AccountRef | null
   status: string
   content: MessageContent | null
   purpose: string
@@ -271,8 +453,9 @@ export type BatchMessage = {
   to?: string
   contact?: string
   content?: MessageContent
-  channels?: Array<'whatsapp' | 'telegram' | 'sms'>
-  sender?: string
+  channels?: MessagingChannel[]
+  /** An account id. */
+  account?: string
   purpose?: 'transactional' | 'marketing'
   reply_to?: string
   refs?: InboxRef[]
@@ -293,14 +476,14 @@ export type BatchSendResult = {
   }>
 }
 
-/** Why a send would not go: `window_closed`, `content_unsupported`, `customer_first`, `not_reachable`, `opted_out`, `consent_required`, `platform_marketing`, `no_sender`. */
+/** Why a send would not go: `window_closed`, `content_unsupported`, `customer_first`, `not_reachable`, `opted_out`, `consent_required`, `platform_marketing`, `no_account`. */
 export type MessageCheckResult = {
   /** Item index (0 for a single send). */
   index: number
   ok: boolean
   channel: string | null
-  /** The account (`snd_…`) it would go through; with a refusal, the one you chose. */
-  sender: string | null
+  /** The account id it would go through; with a refusal, the one you chose. */
+  account: string | null
   reason: string | null
   reasons: Array<{ channel: string; reason: string }>
   /** The most it can cost (micro-USD string). */

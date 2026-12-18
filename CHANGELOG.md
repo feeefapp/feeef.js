@@ -1,3 +1,10 @@
+# 0.20.0
+
+- Messaging accounts (contract `docs/messaging/accounts-model.md`), a breaking rename: "sender" is gone. New types `MessagingAccount`, `AccountRef`, `AccountKind`, `AccountOwner`, `AccountStatus`, `AccountFix`, `ConnectOption`, `MessagingAccounts {data, connect}`, `AccountCapabilities`, `WhatsAppPairing`.
+- `ff.messaging.accounts`: `list`, `connect(storeId, CreateAccount)` (one constructor per kind: `CreateAccount.whatsappQr`, `whatsappBusinessFacebook`, `whatsappBusinessToken`, `telegramBot`, `sms`), `delete`, `pairing`, `syncTemplates`, `whatsappSignup`. These routes speak camelCase (`createdAt`, `connection.phoneNumberId`); the inbox keeps its snake_case wire.
+- Inbox: `Conversation.sender` (`ConversationSender`) is now `account` (`AccountRef`); `InboxMessage.sender` is `account`; the `sender` filter / batch field / check body is `account`; `MessageCheckResult.sender` is `account`; `no_sender` is `no_account`.
+- `store.integrations.messaging` is typed (`MessagingIntegration`): `{active, confirmation: {…, accounts}, updates: {accounts, rules}}`; `senderId` and per-rule `channels` are gone.
+
 # 0.18.1
 
 - Finance investors: `ff.finance.investors` (list, create, update, delete, `summary`, `detail`) with `FinanceInvestor`, `FinanceInvestorBalance`, `FinanceInvestorsSummary`. Money in by an investor is a `capital` transfer with `investorId`; money out is a `withdraw` with `investorId` and `equityKind` (`capital_return` or `profit_payout`). None of it touches profit.
