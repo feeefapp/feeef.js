@@ -36,11 +36,11 @@ export type AccountFix = 'rescan' | 'reconnect'
 /** What an account can do, per kind (Cloud publishes it; never hard-code "WhatsApp needs a template"). */
 export type AccountCapabilities = {
   start: 'free' | 'template' | 'customer_first'
-  windowHours: number | null
+  window_hours: number | null
   content: string[]
   voice: boolean
   interactive: boolean
-  maxSizes: Record<string, number>
+  max_sizes: Record<string, number>
   pacing: boolean
   templates: 'required_outside_window' | 'optional' | 'none'
 }
@@ -57,7 +57,7 @@ export type AccountRef = {
 
 /**
  * An account of a store (`stores/:storeId/messaging/accounts`): its own, or a shared one Feeef
- * runs that it may use. Unlike the inbox, the accounts routes speak camelCase.
+ * runs that it may use. Like the inbox, the wire is Cloud's snake_case, passed through.
  */
 export type MessagingAccount = AccountRef & {
   /** Derived from `kind`. */
@@ -67,13 +67,13 @@ export type MessagingAccount = AccountRef & {
   fix: AccountFix | null
   capabilities: AccountCapabilities
   /**
-   * Public, kind-specific details, never secrets: `whatsapp_business` has `via`, `phoneNumberId`,
-   * `wabaId`, `quality`, `templatesSyncedAt`, `webhookUrl`; `telegram_bot` has `username`, `link`;
+   * Public, kind-specific details, never secrets: `whatsapp_business` has `via`, `phone_number_id`,
+   * `waba_id`, `quality`, `templates_synced_at`, `webhook_url`; `telegram_bot` has `username`, `link`;
    * `sms` has `from`.
    */
   connection: Record<string, unknown>
-  createdAt: string
-  updatedAt: string
+  created_at: string
+  updated_at: string
 }
 
 /** How a WhatsApp Business account is connected. */
@@ -92,14 +92,14 @@ export type CreateAccount =
   | {
       kind: 'whatsapp_business'
       via: 'token'
-      phoneNumberId: string
-      wabaId: string
-      accessToken: string
-      appSecret: string
+      phone_number_id: string
+      waba_id: string
+      access_token: string
+      app_secret: string
       name?: string
     }
-  | { kind: 'telegram_bot'; botToken: string; name?: string }
-  | { kind: 'sms'; accountSid: string; authToken: string; from: string; name?: string }
+  | { kind: 'telegram_bot'; bot_token: string; name?: string }
+  | { kind: 'sms'; account_sid: string; auth_token: string; from: string; name?: string }
 
 /** One constructor per kind of account: `ff.messaging.accounts.connect(storeId, CreateAccount.telegramBot({ botToken }))`. */
 export const CreateAccount = {
@@ -118,11 +118,20 @@ export const CreateAccount = {
     accessToken: string
     appSecret: string
     name?: string
-  }): CreateAccount => ({ kind: 'whatsapp_business', via: 'token', ...input }),
+  }): CreateAccount => ({
+    kind: 'whatsapp_business',
+    via: 'token',
+    phone_number_id: input.phoneNumberId,
+    waba_id: input.wabaId,
+    access_token: input.accessToken,
+    app_secret: input.appSecret,
+    ...(input.name ? { name: input.name } : {}),
+  }),
   /** A Telegram bot (`botToken` from @BotFather). */
   telegramBot: (input: { botToken: string; name?: string }): CreateAccount => ({
     kind: 'telegram_bot',
-    ...input,
+    bot_token: input.botToken,
+    ...(input.name ? { name: input.name } : {}),
   }),
   /** SMS through the store's Twilio credentials. */
   sms: (input: {
@@ -130,7 +139,13 @@ export const CreateAccount = {
     authToken: string
     from: string
     name?: string
-  }): CreateAccount => ({ kind: 'sms', ...input }),
+  }): CreateAccount => ({
+    kind: 'sms',
+    account_sid: input.accountSid,
+    auth_token: input.authToken,
+    from: input.from,
+    ...(input.name ? { name: input.name } : {}),
+  }),
 }
 
 /** Where linking a WhatsApp number by QR code stands (`GET accounts/:id/pairing`). */
@@ -141,7 +156,7 @@ export type WhatsAppPairing = {
   status?: AccountStatus
   /** Raw QR payload to render as a QR code; it rotates about every 20 seconds. */
   qr?: string | null
-  qrExpiresAt?: string | null
+  qr_expires_at?: string | null
   /** With a phone number: the 8-character code to type on the phone instead of scanning. */
   code?: string | null
   /** The linked number (digits) once connected. */

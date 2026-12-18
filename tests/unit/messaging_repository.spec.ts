@@ -300,7 +300,7 @@ test.group('ff.messaging.accounts', () => {
       's1',
       CreateAccount.telegramBot({ botToken: '123:abc' })
     )
-    assert.deepEqual(plain.calls[0].body, { kind: 'telegram_bot', botToken: '123:abc' })
+    assert.deepEqual(plain.calls[0].body, { kind: 'telegram_bot', bot_token: '123:abc' })
     assert.isNull(tg.pairing)
 
     assert.deepEqual(
@@ -313,10 +313,10 @@ test.group('ff.messaging.accounts', () => {
       {
         kind: 'whatsapp_business',
         via: 'token',
-        phoneNumberId: '1',
-        wabaId: '2',
-        accessToken: 't',
-        appSecret: 's',
+        phone_number_id: '1',
+        waba_id: '2',
+        access_token: 't',
+        app_secret: 's',
       }
     )
     assert.deepEqual(CreateAccount.whatsappBusinessFacebook({ code: 'c' }), {
@@ -326,8 +326,8 @@ test.group('ff.messaging.accounts', () => {
     })
     assert.deepEqual(CreateAccount.sms({ accountSid: 'AC', authToken: 't', from: 'SHOP' }), {
       kind: 'sms',
-      accountSid: 'AC',
-      authToken: 't',
+      account_sid: 'AC',
+      auth_token: 't',
       from: 'SHOP',
     })
   })

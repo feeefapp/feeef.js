@@ -375,8 +375,8 @@ export class MessagingSpendRepository {
 
 /**
  * The store's messaging accounts (WhatsApp Business, WhatsApp by QR, Telegram bot, SMS) under
- * `stores/:storeId/messaging/accounts`. Needs `store.integrations`. These routes speak camelCase;
- * the inbox's wire is snake_case.
+ * `stores/:storeId/messaging/accounts`. Needs `store.integrations`. The wire is Cloud's snake_case,
+ * like the inbox.
  */
 export class MessagingAccountsRepository {
   constructor(private readonly client: AxiosInstance) {}
