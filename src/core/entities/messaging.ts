@@ -15,14 +15,30 @@ export type MemberLabel = `user:${string}`
 /** `type:id` of a record of the store: `order:<id>` or `product:<id>`. */
 export type InboxRef = string
 
-export type ConversationChannel = {
+/** The account (a Cloud sender) a conversation belongs to: every message goes through it. */
+export type ConversationSender = {
+  /** `snd_…` */
   id: string
+  /** `meta_whatsapp`, `whatsapp_web`, `telegram_bot` or `twilio`. */
+  provider: string
   channel: 'whatsapp' | 'telegram' | 'sms'
-  sender: string
-  window: { open: boolean; expires_at?: string | null }
-  last_inbound_at: string | null
-  last_outbound_at: string | null
-  created_at: string
+  display_name: string
+  /** The number, the bot's `@username` or the SMS origin. */
+  address: string | null
+}
+
+/** Why a conversation cannot take everything (`CanSend.reason`). */
+export type CanSendReason = 'window_closed' | 'customer_first' | 'disconnected'
+
+/** What the composer of a conversation can offer right now (Cloud computes it). */
+export type CanSend = {
+  /** Free text (and every non-template content) can go now. */
+  free_text: boolean
+  /** When free text stops (the WhatsApp window's end); `null` without a window. */
+  until: string | null
+  /** Content kinds that can go now (`text`, `image`, `voice`, `document`, …). */
+  content: string[]
+  reason: CanSendReason | null
 }
 
 export type ConversationLastMessage = {
@@ -32,7 +48,7 @@ export type ConversationLastMessage = {
   at: string | null
 }
 
-/** One conversation per contact; each sender the contact talks to is a channel inside it. */
+/** One conversation per (account, contact): a person reached on two accounts has two. */
 export type Conversation = {
   id: string
   object: 'messaging.conversation'
@@ -43,8 +59,13 @@ export type Conversation = {
   assignee: string | null
   labels: string[]
   refs: InboxRef[]
-  channels: ConversationChannel[]
-  reply_channel: string | null
+  /** The account every message of this thread goes through. */
+  sender: ConversationSender
+  /** The account's channel. */
+  channel: 'whatsapp' | 'telegram' | 'sms'
+  /** When the WhatsApp 24-hour window closes (or closed); `null` on accounts without a window. */
+  window_expires_at: string | null
+  can_send: CanSend
   last_message: ConversationLastMessage | null
   last_inbound_at: string | null
   unread_inbound: number
@@ -124,8 +145,6 @@ export type MessageContent = { type: string; [key: string]: unknown }
 
 export type ThreadSendInput = {
   content: MessageContent
-  /** `cch_…` to send on; default is the thread's reply channel. */
-  channel?: string
   /** `mmsg_…` to quote. */
   reply_to?: string
   refs?: InboxRef[]
@@ -139,7 +158,6 @@ export type InboxMessage = {
   tenant: string | null
   direction: 'inbound' | 'outbound'
   conversation: string | null
-  conversation_channel: string | null
   refs: InboxRef[]
   contact: string
   to: string | null
@@ -273,6 +291,30 @@ export type BatchSendResult = {
     message: InboxMessage | null
     error: Record<string, unknown> | null
   }>
+}
+
+/** Why a send would not go: `window_closed`, `content_unsupported`, `customer_first`, `not_reachable`, `opted_out`, `consent_required`, `platform_marketing`, `no_sender`. */
+export type MessageCheckResult = {
+  /** Item index (0 for a single send). */
+  index: number
+  ok: boolean
+  channel: string | null
+  /** The account (`snd_…`) it would go through; with a refusal, the one you chose. */
+  sender: string | null
+  reason: string | null
+  reasons: Array<{ channel: string; reason: string }>
+  /** The most it can cost (micro-USD string). */
+  estimate: { micros: string; currency: string } | null
+  /** Cloud's error envelope when the request itself is invalid. */
+  error: Record<string, unknown> | null
+}
+
+/** Preflight answer of `POST messages/check`: nothing was sent. */
+export type MessageCheck = {
+  object: 'messaging.message_check'
+  /** Every item would be accepted. */
+  ok: boolean
+  results: MessageCheckResult[]
 }
 
 /** What a live hint says changed: refetch the thread (or the list). Never carries message text. */

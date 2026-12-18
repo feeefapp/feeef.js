@@ -17,6 +17,7 @@ import type {
   InboxNote,
   InboxPage,
   InboxRef,
+  MessageCheck,
   MessageFilters,
   MessagingPrice,
   MessagingSpend,
@@ -123,7 +124,7 @@ export class ConversationsRepository {
     return res.data
   }
 
-  /** Both directions, every channel, newest first. */
+  /** Both directions, newest first. */
   async messages(
     storeId: string,
     id: string,
@@ -135,7 +136,7 @@ export class ConversationsRepository {
     return res.data
   }
 
-  /** Replies in the thread as the signed-in user (also marks it read). */
+  /** Replies in the thread as the signed-in user, through the thread's own account (also marks it read). */
   async send(
     storeId: string,
     id: string,
@@ -158,7 +159,7 @@ export class ConversationsRepository {
     )
   }
 
-  /** Typing indicator on the reply channel. */
+  /** Typing indicator on the thread's account. */
   async typing(storeId: string, id: string): Promise<void> {
     await this.client.post(`${base(storeId)}/conversations/${enc(id)}/typing`, {})
   }
@@ -271,6 +272,24 @@ export class ContactsRepository {
     return res.data
   }
 
+  /**
+   * The same person on two accounts: contact `id` goes into `into` (`inbox.assign`). Conversations,
+   * refs and consent move to `into`; resolves with the surviving contact.
+   */
+  async merge(
+    storeId: string,
+    id: string,
+    into: string,
+    options?: InboxWriteOptions
+  ): Promise<InboxContact> {
+    const res = await this.client.post(
+      `${base(storeId)}/contacts/${enc(id)}/merge`,
+      { into },
+      headers(options)
+    )
+    return res.data
+  }
+
   async addRefs(
     storeId: string,
     id: string,
@@ -297,6 +316,15 @@ export class InboxMessagesRepository {
 
   async list(storeId: string, filters: MessageFilters = {}): Promise<InboxPage<InboxMessage>> {
     const res = await this.client.get(`${base(storeId)}/messages`, { params: query(filters) })
+    return res.data
+  }
+
+  /**
+   * Preflight (`inbox.reply`): would this send be accepted, on which account, at what price.
+   * Sends nothing. Same body as a first message (`sender`, `to`, `content`) or a batch (`items`).
+   */
+  async check(storeId: string, input: Record<string, unknown>): Promise<MessageCheck> {
+    const res = await this.client.post(`${base(storeId)}/messages/check`, input)
     return res.data
   }
 }

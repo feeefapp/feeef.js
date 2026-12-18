@@ -168,6 +168,20 @@ test.group('ff.messaging notes, contacts, messages, batch', () => {
     assert.equal(calls[1].method, 'POST')
     assert.equal(calls[1].url, '/stores/s1/messaging/messages/batch')
   })
+
+  test('check sends nothing; merge folds a contact into another', async ({ assert }) => {
+    const { feeef, calls } = recorder({ object: 'messaging.message_check', ok: true, results: [] })
+    const body = { sender: 'snd_1', to: '0555123456', content: { type: 'text', text: 'x' } }
+    const check = await feeef.messaging.messages.check('s1', body)
+    assert.isTrue(check.ok)
+    await feeef.messaging.contacts.merge('s1', 'ctc_1', 'ctc_2', { idempotencyKey: 'merge-12345678' })
+    assert.equal(calls[0].method, 'POST')
+    assert.equal(calls[0].url, '/stores/s1/messaging/messages/check')
+    assert.deepEqual(calls[0].body, body)
+    assert.equal(calls[1].url, '/stores/s1/messaging/contacts/ctc_1/merge')
+    assert.deepEqual(calls[1].body, { into: 'ctc_2' })
+    assert.equal(calls[1].headers['Idempotency-Key'], 'merge-12345678')
+  })
 })
 
 test.group('ff.messaging.live', () => {
