@@ -17,7 +17,12 @@ export type InboxRef = string
 
 /** What an account is. `channel` is derived from it. */
 export type AccountKind =
-  'whatsapp_business' | 'whatsapp_qr' | 'telegram_bot' | 'sms' | 'telegram_gateway'
+  | 'whatsapp_business'
+  | 'whatsapp_qr'
+  | 'telegram_bot'
+  | 'telegram_user'
+  | 'sms'
+  | 'telegram_gateway'
 
 export type MessagingChannel = 'whatsapp' | 'telegram' | 'sms'
 
@@ -52,6 +57,21 @@ export type AccountRef = {
 }
 
 /**
+ * How much an account can still start right now (`telegram_user` today; `null` on the account
+ * for other kinds and while not connected).
+ */
+export type AccountCapacity = {
+  /** `low` = a quarter or less left; `empty` = nothing until `wait_until` or `resets_at`; `blocked` = the provider restricted it. */
+  level: 'ok' | 'low' | 'empty' | 'blocked'
+  /** New chats it may still start in the current 24 hours. */
+  new_chats_left: number | null
+  /** When the next slot frees up (ISO). */
+  resets_at: string | null
+  /** Nothing can be sent before this moment (ISO): a flood wait, or the end of a restriction. */
+  wait_until: string | null
+}
+
+/**
  * An account of a store (`stores/:storeId/messaging/accounts`): its own, or a shared one Feeef
  * runs that it may use. Like the inbox, the wire is Cloud's snake_case, passed through.
  */
@@ -62,9 +82,12 @@ export type MessagingAccount = AccountRef & {
   status: AccountStatus
   fix: AccountFix | null
   capabilities: AccountCapabilities
+  /** `telegram_user` only: what it can still start now; `null` otherwise or while not connected. */
+  capacity: AccountCapacity | null
   /**
    * Public, kind-specific details, never secrets: `whatsapp_business` has `via`, `phone_number_id`,
    * `waba_id`, `quality`, `templates_synced_at`, `webhook_url`; `telegram_bot` has `username`, `link`;
+   * `telegram_user` has `user_id`, `username`, `restricted_reason`;
    * `sms` has `from`.
    */
   connection: Record<string, unknown>
@@ -95,6 +118,7 @@ export type CreateAccount =
       name?: string
     }
   | { kind: 'telegram_bot'; bot_token: string; name?: string }
+  | { kind: 'telegram_user'; name?: string }
   | { kind: 'sms'; account_sid: string; auth_token: string; from: string; name?: string }
 
 /** One constructor per kind of account: `ff.messaging.accounts.connect(storeId, CreateAccount.telegramBot({ botToken }))`. */
@@ -129,6 +153,14 @@ export const CreateAccount = {
     bot_token: input.botToken,
     ...(input.name ? { name: input.name } : {}),
   }),
+  /**
+   * A person's own Telegram account linked by scanning a QR code (`tg://login?token=…`); no
+   * credentials. Poll `pairing`; on `password_needed` send the password with `accounts.password`.
+   */
+  telegramUser: (input: { name?: string } = {}): CreateAccount => ({
+    kind: 'telegram_user',
+    ...input,
+  }),
   /** SMS through the store's Twilio credentials. */
   sms: (input: {
     accountSid: string
@@ -144,24 +176,29 @@ export const CreateAccount = {
   }),
 }
 
-/** Where linking a WhatsApp number by QR code stands (`GET accounts/:id/pairing`). */
-export type WhatsAppPairing = {
-  /** `pairing` (waiting for a scan), `connected` or `logged_out`. */
-  state: 'pairing' | 'connected' | 'logged_out'
+/** Where linking an account by QR code stands (`GET accounts/:id/pairing`): `whatsapp_qr` or `telegram_user`. */
+export type AccountPairing = {
+  /**
+   * `pairing` (waiting for a scan), `password_needed` (`telegram_user` with two-step verification:
+   * ask for the password, then `accounts.password`), `connected` or `logged_out`.
+   */
+  state: 'pairing' | 'password_needed' | 'connected' | 'logged_out'
   /** The account's status. */
   status?: AccountStatus
-  /** Raw QR payload to render as a QR code; it rotates about every 20 seconds. */
+  /** Raw QR payload to render as a QR code (`tg://login?token=…` for Telegram); it rotates: poll every 2 s. */
   qr?: string | null
   qr_expires_at?: string | null
-  /** With a phone number: the 8-character code to type on the phone instead of scanning. */
+  /** WhatsApp with a phone number: the 8-character code to type on the phone instead of scanning. */
   code?: string | null
-  /** The linked number (digits) once connected. */
+  /** The linked number (digits for WhatsApp, `+phone` or `@username` for Telegram) once connected. */
   phone?: string | null
   name?: string | null
+  /** `telegram_user` while `state` is `password_needed`: the hint of the cloud password. */
+  password_hint?: string | null
 }
 
 /** What `accounts.connect` answers: the account and, for a QR number, its first pairing. */
-export type ConnectedAccount = { account: MessagingAccount; pairing: WhatsAppPairing | null }
+export type ConnectedAccount = { account: MessagingAccount; pairing: AccountPairing | null }
 
 // ── store.integrations.messaging ─────────────────────────────────────────────────────────────
 

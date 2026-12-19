@@ -29,7 +29,7 @@ import type {
   ThreadSendInput,
   TimelineItem,
   CreateAccount,
-  WhatsAppPairing,
+  AccountPairing,
 } from '../../core/entities/messaging.js'
 import type { RealtimeCrudEvent } from '../../realtime/crud_event.js'
 
@@ -408,10 +408,22 @@ export class MessagingAccountsRepository {
    * to type on the phone instead of a QR. Poll every 2 seconds while the QR is shown; on a
    * disconnected number it restarts the pairing.
    */
-  async pairing(storeId: string, accountId: string, phone?: string): Promise<WhatsAppPairing> {
+  async pairing(storeId: string, accountId: string, phone?: string): Promise<AccountPairing> {
     const digits = phone?.replace(/\D/g, '')
     const res = await this.client.get(`${base(storeId)}/accounts/${enc(accountId)}/pairing`, {
       params: query({ phone: digits }),
+    })
+    return res.data.data
+  }
+
+  /**
+   * Telegram two-step verification: sends the account's cloud `password` once the pairing `state`
+   * is `password_needed` (`telegram_user` only). Answers the pairing (`connected`; a wrong
+   * password is a 422 on `password` and the login stays open). Never stored or logged.
+   */
+  async password(storeId: string, accountId: string, password: string): Promise<AccountPairing> {
+    const res = await this.client.post(`${base(storeId)}/accounts/${enc(accountId)}/password`, {
+      password,
     })
     return res.data.data
   }

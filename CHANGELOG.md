@@ -1,3 +1,8 @@
+# 0.21.0
+
+- New messaging account kind `telegram_user` (a Telegram user account linked by QR, contract `docs/messaging/accounts-model.md` section 8): `AccountKind` gains `'telegram_user'`, `CreateAccount.telegramUser({ name })`, `MessagingAccount.capacity` (`AccountCapacity {level, new_chats_left, resets_at, wait_until}`, `null` for other kinds), `ff.messaging.accounts.password(storeId, accountId, password)` for the `password_needed` pairing state.
+- Breaking rename: `WhatsAppPairing` is `AccountPairing` (state gains `password_needed`, new `password_hint`).
+
 # 0.20.0
 
 - Messaging accounts (contract `docs/messaging/accounts-model.md`), a breaking rename: "sender" is gone. New types `MessagingAccount`, `AccountRef`, `AccountKind`, `AccountOwner`, `AccountStatus`, `AccountFix`, `ConnectOption`, `MessagingAccounts {data, connect}`, `AccountCapabilities`, `WhatsAppPairing`.

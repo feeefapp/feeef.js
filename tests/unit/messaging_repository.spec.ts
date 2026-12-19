@@ -355,4 +355,25 @@ test.group('ff.messaging.accounts', () => {
     assert.deepEqual(calls[1].params, { phone: '213555123456' })
     assert.equal(pairing.code, 'ABCD1234')
   })
+
+  test('a Telegram user connects by QR and sends its password', async ({ assert }) => {
+    const { feeef, calls } = recorder({
+      data: { id: 'acc_tu', kind: 'telegram_user', capacity: { level: 'low', new_chats_left: 4 } },
+      pairing: { state: 'password_needed', qr: null, password_hint: 'my dog' },
+    })
+    const out = await feeef.messaging.accounts.connect(
+      's1',
+      CreateAccount.telegramUser({ name: 'Me' })
+    )
+    assert.deepEqual(calls[0].body, { kind: 'telegram_user', name: 'Me' })
+    assert.equal(out.account.capacity?.level, 'low')
+    assert.equal(out.pairing?.state, 'password_needed')
+    assert.equal(out.pairing?.password_hint, 'my dog')
+
+    const done = await feeef.messaging.accounts.password('s1', 'acc_tu', 'secret')
+    assert.equal(calls[1].method, 'POST')
+    assert.equal(calls[1].url, '/stores/s1/messaging/accounts/acc_tu/password')
+    assert.deepEqual(calls[1].body, { password: 'secret' })
+    assert.equal((done as any).id, 'acc_tu') // the recorder answers one fixed body
+  })
 })
