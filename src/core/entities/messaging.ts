@@ -203,17 +203,15 @@ export type ConnectedAccount = { account: MessagingAccount; pairing: AccountPair
 // ── store.integrations.messaging ─────────────────────────────────────────────────────────────
 
 /**
- * "When the order reaches `on`, send `template` in `locale`" from the first account of the
- * updates' list that can reach the customer.
+ * "When the order reaches `on`, send `template`" from the first account of the updates' list that
+ * can reach the customer. The template names its own variables; the backend fills them from the order.
  */
 export type MessagingRule = {
   id: string
   /** `phase:<draft|open|pack|ship|done|fail>`, `status:<statusId>` or `paid`. */
   on: string
+  /** A template id (`mtp_…`). */
   template: string
-  locale: string
-  /** Slot values in the template's order: `{{chip}}` tokens or text. */
-  variables: string[]
   /** `user:<id>` of a store member: after the send, an unassigned thread goes to them. */
   assignTo?: string | null
   /** Up to 5 labels (`a-z`, digits, `_`) added to the thread after the send. */
@@ -227,9 +225,8 @@ export type MessagingConfirmation = {
   accounts: string[]
   /** Always `phase:open`. */
   on: 'phase:open'
+  /** A `whatsapp` template id (`mtp_…`) with quick replies. */
   template: string
-  locale: string
-  variables: string[]
   /** Quick-reply ids as Cloud reports them: `q` + position among all the template's buttons. */
   confirmButton: string
   cancelButton: string | null
@@ -369,8 +366,21 @@ export type ConversationPatch = {
   revision?: number
 }
 
+/**
+ * A template send. Give `variables` by key, or `order` (an order id of the store) and the backend
+ * fills every catalog variable from it (`variables` still wins where given).
+ */
+export type TemplateContent = {
+  type: 'template'
+  /** `mtp_…` */
+  template: string
+  variables?: Record<string, string>
+  order?: string
+  header_media?: string | null
+}
+
 /** Content a reply carries (Cloud's message content model: `text`, `image`, `template`, …). */
-export type MessageContent = { type: string; [key: string]: unknown }
+export type MessageContent = TemplateContent | { type: string; [key: string]: unknown }
 
 export type ThreadSendInput = {
   content: MessageContent
@@ -605,3 +615,230 @@ export type SpendCapInput = {
  * `daily_cap_micros`, `spent_micros`, `estimated_micros`) or the balance cannot pay.
  */
 export type MessagingPaymentErrorCode = 'messaging_spend_cap_reached' | 'insufficient_balance'
+
+// ── Templates (docs/messaging/templates-model.md) ────────────────────────────────────────────
+
+/** A text of a template. Only `text` exists today. */
+export type TemplatePart = { type: 'text'; text: string }
+
+/** A variable a template uses: the key a send fills (`{{customer_name}}`) and an example of it. */
+export type TemplateVariable = {
+  key: string
+  /** `whatsapp` templates: where it goes at Meta (`1`, `header_1`, `button_0`). */
+  slot?: string | null
+  example?: string | null
+}
+
+/** One entry of the variable catalog (`ff.messaging.variables`). */
+export type MessagingVariable = { key: string; label: string; example: string }
+
+/** The catalog; with an order id, `values` holds that order's value of every key (empty where unknown). */
+export type MessagingVariables = {
+  object: 'list'
+  data: MessagingVariable[]
+  values?: Record<string, string>
+}
+
+/** Why a template can't be sent on the account or conversation asked about. */
+export type TemplateReason =
+  | 'not_approved'
+  | 'other_account'
+  | 'needs_free_text'
+  | 'window_closed'
+  | 'customer_first'
+  | 'disconnected'
+
+export type TemplateKind = 'whatsapp' | 'message' | 'sequence'
+export type TemplateCategory = 'authentication' | 'utility' | 'marketing'
+export type TemplateStatus = 'draft' | 'in_review' | 'approved' | 'rejected' | 'paused'
+
+/** A template button (utility / marketing). */
+export type TemplateButton =
+  | { type: 'quick_reply'; text: string }
+  | { type: 'url'; text: string; url: string; example?: string | null }
+  | { type: 'phone_number'; text: string; phone_number: string }
+  | { type: 'copy_code'; example: string }
+
+export type TemplateAuthentication = {
+  security_recommendation?: boolean
+  code_expiration_minutes?: number | null
+  button: {
+    type: 'copy_code' | 'one_tap' | 'zero_tap'
+    text?: string | null
+    autofill_text?: string | null
+    supported_apps?: { package_name: string; signature_hash: string }[]
+    zero_tap_terms_accepted?: boolean
+  }
+  ttl_seconds?: number | null
+}
+
+export type MessagingTemplate = {
+  /** `mtp_…` */
+  id: string
+  object: 'messaging.template'
+  kind: TemplateKind
+  scope: 'platform' | 'project'
+  name: string
+  parts: TemplatePart[]
+  variables: TemplateVariable[]
+  /** `whatsapp` only. */
+  account_id?: string | null
+  locale?: string | null
+  category?: TemplateCategory | null
+  status?: TemplateStatus | null
+  rejection_reason?: string | null
+  /** Meta's components, read-only (see {@link templateQuickReplies}). */
+  provider_components?: unknown
+  /** Only with `account` or `conversation` in the list: can it be sent there, and why not. */
+  usable?: boolean
+  reason?: TemplateReason
+  updated_at: string
+}
+
+/** The content of a `whatsapp` template (authentication ones use only `authentication`). */
+export type WhatsappTemplateContent = {
+  category: TemplateCategory
+  header?: { text: string } | null
+  body?: string | null
+  footer?: string | null
+  buttons?: TemplateButton[]
+  /** One example per header/body variable, by name; else the catalog's. */
+  examples?: Record<string, string>
+  authentication?: TemplateAuthentication | null
+}
+
+/** The body of `POST templates`, tagged by `kind`: a `whatsapp` one stays a draft until `submit`. */
+export type CreateTemplate =
+  | ({ kind: 'whatsapp'; account: string; name: string; locale: string } & WhatsappTemplateContent)
+  | { kind: 'message' | 'sequence'; name: string; parts: TemplatePart[] }
+
+/** `PATCH templates/:id`: `name` and `parts` of free text, or a WhatsApp template's content again. */
+export type TemplatePatch = Partial<WhatsappTemplateContent> & {
+  name?: string
+  parts?: TemplatePart[]
+}
+
+export type TemplateFilters = {
+  kind?: TemplateKind
+  status?: TemplateStatus
+  /** Each template then says `usable` and `reason` for this account. */
+  account?: string
+  /** …or for this conversation (its account, and its 24 hour window). */
+  conversation?: string
+  limit?: number
+  cursor?: string
+}
+
+export type TemplatePreset = {
+  key: string
+  title: string
+  description: string
+  category: TemplateCategory
+  /** Where it fits: the confirmation question, a rule, or verification codes. */
+  use: 'confirmation' | 'rule' | 'verification'
+  /** The rule trigger it is written for (`phase:ship`), when there is one. */
+  on: string | null
+  /** A `whatsapp` create body without `account`. */
+  template: Omit<Extract<CreateTemplate, { kind: 'whatsapp' }>, 'account'>
+}
+
+/**
+ * A WhatsApp template's quick replies as a tap reports them: `id` is `q` + the button's position
+ * among ALL the template's buttons (what `confirmButton` / `cancelButton` store).
+ */
+export function templateQuickReplies(
+  template: Pick<MessagingTemplate, 'provider_components'>
+): { id: string; title: string }[] {
+  const components = Array.isArray(template.provider_components)
+    ? (template.provider_components as {
+        type?: string
+        buttons?: { type?: string; text?: string }[]
+      }[])
+    : []
+  const buttons =
+    components.find((component) => String(component.type).toLowerCase() === 'buttons')?.buttons ??
+    []
+  return buttons.flatMap((button, index) =>
+    String(button.type).toLowerCase() === 'quick_reply'
+      ? [{ id: `q${index}`, title: button.text ?? '' }]
+      : []
+  )
+}
+
+type Component = { type?: string; format?: string; text?: string; buttons?: unknown[] } & Record<
+  string,
+  unknown
+>
+
+/**
+ * The editable content of a stored `whatsapp` template (what `templates.update` takes), read back
+ * from its parts, variables and Meta's components. Meta holds the header variable numbered; the
+ * content writes its name.
+ */
+export function templateContent(template: MessagingTemplate): WhatsappTemplateContent {
+  const category = template.category ?? 'utility'
+  const components = (
+    Array.isArray(template.provider_components) ? template.provider_components : []
+  ) as Component[]
+  const find = (type: string) => components.find((c) => String(c.type).toLowerCase() === type)
+  const buttons = (find('buttons')?.buttons ?? []) as Record<string, any>[]
+  if (category === 'authentication') {
+    const button = buttons[0] ?? {}
+    const otp = String(button.otp_type ?? '').toLowerCase()
+    return {
+      category,
+      authentication: {
+        security_recommendation: find('body')?.add_security_recommendation === true,
+        code_expiration_minutes:
+          typeof find('footer')?.code_expiration_minutes === 'number'
+            ? (find('footer')!.code_expiration_minutes as number)
+            : null,
+        button: {
+          type: otp === 'one_tap' || otp === 'zero_tap' ? otp : 'copy_code',
+          text: button.text ?? null,
+          autofill_text: button.autofill_text ?? null,
+          supported_apps: button.supported_apps ?? [],
+          zero_tap_terms_accepted: button.zero_tap_terms_accepted === true,
+        },
+      },
+    }
+  }
+  const header = find('header')
+  const headerName = template.variables.find((v) => v.slot === 'header_1')?.key
+  return {
+    category,
+    header:
+      header && String(header.format ?? 'text').toLowerCase() === 'text'
+        ? { text: String(header.text ?? '').replace(/\{\{\s*1\s*\}\}/g, `{{${headerName ?? 1}}}`) }
+        : null,
+    body: template.parts[0]?.text ?? '',
+    footer: (find('footer')?.text as string | undefined) ?? null,
+    buttons: buttons.flatMap((button): TemplateButton[] => {
+      const type = String(button.type).toLowerCase()
+      const example = String(
+        Array.isArray(button.example) ? button.example[0] : (button.example ?? '')
+      )
+      if (type === 'quick_reply') return [{ type, text: button.text }]
+      if (type === 'url') {
+        // Meta stores the example as the whole URL: keep only what replaces {{1}}.
+        const prefix = String(button.url).split('{{')[0]!
+        const rest = example.startsWith(prefix) ? example.slice(prefix.length) : ''
+        return [
+          {
+            type,
+            text: button.text,
+            url: button.url,
+            example: String(button.url).includes('{{') ? rest : null,
+          },
+        ]
+      }
+      if (type === 'phone_number') {
+        return [{ type, text: button.text, phone_number: button.phone_number }]
+      }
+      return type === 'copy_code' ? [{ type, example }] : []
+    }),
+    examples: Object.fromEntries(
+      template.variables.flatMap((v) => (v.example ? [[v.key, v.example]] : []))
+    ),
+  }
+}

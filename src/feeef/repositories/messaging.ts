@@ -30,6 +30,12 @@ import type {
   TimelineItem,
   CreateAccount,
   AccountPairing,
+  CreateTemplate,
+  MessagingTemplate,
+  MessagingVariables,
+  TemplateFilters,
+  TemplatePatch,
+  TemplatePreset,
 } from '../../core/entities/messaging.js'
 import type { RealtimeCrudEvent } from '../../realtime/crud_event.js'
 
@@ -447,6 +453,89 @@ export class MessagingAccountsRepository {
   }
 }
 
+/**
+ * The store's messaging templates (WhatsApp, free text, sequences) under
+ * `stores/:storeId/messaging/templates`: Cloud's JSON as is. Reading needs `store.integrations`
+ * view, writing update.
+ */
+export class MessagingTemplatesRepository {
+  constructor(private readonly client: AxiosInstance) {}
+
+  /** One page (`next_cursor` for the next); with `account` / `conversation` each says `usable` and `reason`. */
+  async list(
+    storeId: string,
+    filters: TemplateFilters = {}
+  ): Promise<InboxPage<MessagingTemplate>> {
+    const res = await this.client.get(`${base(storeId)}/templates`, { params: query(filters) })
+    return res.data
+  }
+
+  async get(storeId: string, id: string): Promise<MessagingTemplate> {
+    const res = await this.client.get(`${base(storeId)}/templates/${enc(id)}`)
+    return res.data
+  }
+
+  /** A `whatsapp` template is a draft until {@link submit}. 409 `messaging_template_exists`. */
+  async create(
+    storeId: string,
+    input: CreateTemplate,
+    options?: InboxWriteOptions
+  ): Promise<MessagingTemplate> {
+    const res = await this.client.post(`${base(storeId)}/templates`, input, headers(options))
+    return res.data
+  }
+
+  /** Sends a `whatsapp` draft to Meta (`in_review`). 422 `messaging_template_rejected`. */
+  async submit(
+    storeId: string,
+    id: string,
+    options?: InboxWriteOptions
+  ): Promise<MessagingTemplate> {
+    const res = await this.client.post(
+      `${base(storeId)}/templates/${enc(id)}/submit`,
+      {},
+      headers(options)
+    )
+    return res.data
+  }
+
+  async update(
+    storeId: string,
+    id: string,
+    patch: TemplatePatch,
+    options?: InboxWriteOptions
+  ): Promise<MessagingTemplate> {
+    const res = await this.client.patch(
+      `${base(storeId)}/templates/${enc(id)}`,
+      patch,
+      headers(options)
+    )
+    return res.data
+  }
+
+  /** Also deletes it on Meta when it was submitted. */
+  async delete(storeId: string, id: string): Promise<void> {
+    await this.client.delete(`${base(storeId)}/templates/${enc(id)}`)
+  }
+
+  /** Ready-made `whatsapp` templates in `ar`, `fr` or `en` with the store's name written in. */
+  async presets(storeId: string, locale?: string): Promise<TemplatePreset[]> {
+    const res = await this.client.get(`${base(storeId)}/template-presets`, {
+      params: query({ locale }),
+    })
+    return res.data.data
+  }
+
+  /** Sends a template to a number (the merchant's own), filled with `order`'s values or the catalog's examples. */
+  async test(
+    storeId: string,
+    input: { to: string; template: string; order?: string }
+  ): Promise<{ id: string; status: string }> {
+    const res = await this.client.post(`${base(storeId)}/test`, input)
+    return res.data.data
+  }
+}
+
 /** Channel of the store's inbox hints (`stores/:storeId/inbox`). */
 export const inboxChannel = (storeId: string) => `stores/${storeId}/inbox`
 
@@ -467,8 +556,9 @@ export class MessagingRepository {
   readonly batch: MessagingBatchRepository
   readonly spend: MessagingSpendRepository
   readonly accounts: MessagingAccountsRepository
+  readonly templates: MessagingTemplatesRepository
 
-  constructor(client: AxiosInstance) {
+  constructor(private readonly client: AxiosInstance) {
     this.conversations = new ConversationsRepository(client)
     this.notes = new NotesRepository(client)
     this.contacts = new ContactsRepository(client)
@@ -476,6 +566,15 @@ export class MessagingRepository {
     this.batch = new MessagingBatchRepository(client)
     this.spend = new MessagingSpendRepository(client)
     this.accounts = new MessagingAccountsRepository(client)
+    this.templates = new MessagingTemplatesRepository(client)
+  }
+
+  /** The variables a template can use; with `orderId` also that order's `values`. */
+  async variables(storeId: string, orderId?: string): Promise<MessagingVariables> {
+    const res = await this.client.get(`${base(storeId)}/variables`, {
+      params: query({ order: orderId }),
+    })
+    return res.data
   }
 
   /**

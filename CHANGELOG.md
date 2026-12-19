@@ -1,3 +1,9 @@
+# 0.22.0
+
+- Unified messaging templates (contract `docs/messaging/templates-model.md`), a breaking change: `ff.messaging.templates` (`list` with `account` / `conversation` viewpoint, `get`, `create(CreateTemplate)`, `submit`, `update`, `delete`, `presets`, `test`) and `ff.messaging.variables(storeId, orderId?)` (the catalog, plus that order's `values`). New types `MessagingTemplate`, `TemplatePart`, `TemplateVariable`, `MessagingVariable(s)`, `CreateTemplate` (kinds `whatsapp`, `message`, `sequence`), `TemplatePatch`, `TemplateFilters`, `TemplatePreset`, `TemplateReason`; `templateQuickReplies(template)` reads the quick-reply ids and `templateContent(template)` reads a stored WhatsApp template back as editable content.
+- Template sends: `TemplateContent {type:'template', template, variables?, order?}`; with `order` the backend fills the variables.
+- `MessagingRule` and `MessagingConfirmation` name a template by id; `locale` and `variables` are gone.
+
 # 0.21.0
 
 - New messaging account kind `telegram_user` (a Telegram user account linked by QR, contract `docs/messaging/accounts-model.md` section 8): `AccountKind` gains `'telegram_user'`, `CreateAccount.telegramUser({ name })`, `MessagingAccount.capacity` (`AccountCapacity {level, new_chats_left, resets_at, wait_until}`, `null` for other kinds), `ff.messaging.accounts.password(storeId, accountId, password)` for the `password_needed` pairing state.

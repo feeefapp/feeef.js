@@ -9,7 +9,12 @@ import axios from 'axios'
 import { FeeeF } from '../../src/feeef/feeef.js'
 import { inboxChannel } from '../../src/feeef/repositories/messaging.js'
 import { MEMBER_SCOPES } from '../../src/core/oauth_scopes.js'
-import { CreateAccount } from '../../src/core/entities/messaging.js'
+import {
+  CreateAccount,
+  templateContent,
+  templateQuickReplies,
+  type MessagingTemplate,
+} from '../../src/core/entities/messaging.js'
 
 function recorder(response: unknown = { object: 'list', data: [], next_cursor: null }) {
   const calls: {
@@ -375,5 +380,114 @@ test.group('ff.messaging.accounts', () => {
     assert.equal(calls[1].url, '/stores/s1/messaging/accounts/acc_tu/password')
     assert.deepEqual(calls[1].body, { password: 'secret' })
     assert.equal((done as any).id, 'acc_tu') // the recorder answers one fixed body
+  })
+})
+
+test.group('ff.messaging.templates', () => {
+  test('routes, filters and idempotency keys', async ({ assert }) => {
+    const { feeef, calls } = recorder({ data: { id: 'm', status: 'queued' } })
+    const t = feeef.messaging.templates
+    await t.list('s1', { kind: 'message', account: 'acc_1', conversation: 'cvs_1', limit: 5 })
+    await t.get('s1', 'mtp_1')
+    await t.create('s1', {
+      kind: 'sequence',
+      name: 'welcome',
+      parts: [{ type: 'text', text: 'Hi' }],
+    })
+    await t.submit('s1', 'mtp_1', { idempotencyKey: 'k1' })
+    await t.update('s1', 'mtp_1', { parts: [{ type: 'text', text: 'Yo' }] })
+    await t.delete('s1', 'mtp_1')
+    await t.presets('s1', 'ar')
+    await t.test('s1', { to: '0555', template: 'mtp_1', order: 'o1' })
+    await feeef.messaging.variables('s1', 'o1')
+    assert.deepEqual(
+      calls.map((c) => `${c.method} ${c.url}`),
+      [
+        'GET /stores/s1/messaging/templates',
+        'GET /stores/s1/messaging/templates/mtp_1',
+        'POST /stores/s1/messaging/templates',
+        'POST /stores/s1/messaging/templates/mtp_1/submit',
+        'PATCH /stores/s1/messaging/templates/mtp_1',
+        'DELETE /stores/s1/messaging/templates/mtp_1',
+        'GET /stores/s1/messaging/template-presets',
+        'POST /stores/s1/messaging/test',
+        'GET /stores/s1/messaging/variables',
+      ]
+    )
+    assert.deepEqual(calls[0].params, {
+      kind: 'message',
+      account: 'acc_1',
+      conversation: 'cvs_1',
+      limit: 5,
+    })
+    assert.equal(calls[3].headers['Idempotency-Key'], 'k1')
+    assert.deepEqual(calls[6].params, { locale: 'ar' })
+    assert.deepEqual(calls[8].params, { order: 'o1' })
+  })
+
+  test('quick replies are read by position among all buttons', ({ assert }) => {
+    assert.deepEqual(
+      templateQuickReplies({
+        provider_components: [
+          {
+            type: 'BUTTONS',
+            buttons: [
+              { type: 'URL', text: 'Track' },
+              { type: 'QUICK_REPLY', text: 'Yes' },
+              { type: 'QUICK_REPLY', text: 'No' },
+            ],
+          },
+        ],
+      }),
+      [
+        { id: 'q1', title: 'Yes' },
+        { id: 'q2', title: 'No' },
+      ]
+    )
+    assert.deepEqual(templateQuickReplies({ provider_components: null }), [])
+  })
+})
+
+test('a stored whatsapp template reads back as editable content', ({ assert }) => {
+  const template = {
+    id: 'mtp_1',
+    object: 'messaging.template',
+    kind: 'whatsapp',
+    scope: 'project',
+    name: 'order_confirmation',
+    category: 'utility',
+    parts: [{ type: 'text', text: 'Hello {{customer_name}}.' }],
+    variables: [
+      { key: 'customer_name', slot: '1', example: 'Amine' },
+      { key: 'tracking', slot: 'header_1', example: 'ECO1' },
+    ],
+    provider_components: [
+      { type: 'HEADER', format: 'TEXT', text: 'Track {{1}}' },
+      { type: 'FOOTER', text: 'Thanks' },
+      {
+        type: 'BUTTONS',
+        buttons: [
+          { type: 'QUICK_REPLY', text: 'Confirm' },
+          {
+            type: 'URL',
+            text: 'Track',
+            url: 'https://x.test/t/{{1}}',
+            example: ['https://x.test/t/abc'],
+          },
+        ],
+      },
+    ],
+    updated_at: '2026-12-19T10:00:00Z',
+  } as MessagingTemplate
+  assert.deepEqual(templateContent(template), {
+    category: 'utility',
+    header: { text: 'Track {{tracking}}' },
+    body: 'Hello {{customer_name}}.',
+    footer: 'Thanks',
+    buttons: [
+      { type: 'quick_reply', text: 'Confirm' },
+      { type: 'url', text: 'Track', url: 'https://x.test/t/{{1}}', example: 'abc' },
+    ],
+    examples: { customer_name: 'Amine', tracking: 'ECO1' },
   })
 })
