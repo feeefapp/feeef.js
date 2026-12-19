@@ -146,19 +146,26 @@ export class ConversationsRepository {
     return res.data
   }
 
-  /** Replies in the thread as the signed-in user, through the thread's own account (also marks it read). */
+  /**
+   * Replies in the thread as the signed-in user, through the thread's own account (also marks it read). Answers with
+   * every message it created, in order: one, or one per part of a saved-messages template.
+   */
   async send(
     storeId: string,
     id: string,
     input: ThreadSendInput,
     options?: InboxWriteOptions
-  ): Promise<InboxMessage> {
+  ): Promise<InboxMessage[]> {
     const res = await this.client.post(
       `${base(storeId)}/conversations/${enc(id)}/messages`,
       input,
       headers(options)
     )
-    return res.data
+    const body = res.data
+    if (body?.object !== 'messaging.message_batch') return [body]
+    return (body.results ?? []).flatMap((r: { message?: InboxMessage | null }) =>
+      r.message ? [r.message] : []
+    )
   }
 
   /** Marks the inbound messages read, all or up to `upTo` (`mmsg_…`). */
