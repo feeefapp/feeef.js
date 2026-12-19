@@ -576,10 +576,16 @@ export class MessagingRepository {
     this.templates = new MessagingTemplatesRepository(client)
   }
 
-  /** The variables a template can use; with `orderId` also that order's `values`. */
-  async variables(storeId: string, orderId?: string): Promise<MessagingVariables> {
+  /**
+   * The variables a template can use, labelled in `locale` (`ar`, `fr` or `en`); with `order` also
+   * that order's `values`.
+   */
+  async variables(
+    storeId: string,
+    options: { order?: string; locale?: string } = {}
+  ): Promise<MessagingVariables> {
     const res = await this.client.get(`${base(storeId)}/variables`, {
-      params: query({ order: orderId }),
+      params: query({ order: options.order, locale: options.locale }),
     })
     return res.data
   }

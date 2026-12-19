@@ -399,7 +399,7 @@ test.group('ff.messaging.templates', () => {
     await t.delete('s1', 'mtp_1')
     await t.presets('s1', 'ar')
     await t.test('s1', { to: '0555', template: 'mtp_1', order: 'o1' })
-    await feeef.messaging.variables('s1', 'o1')
+    await feeef.messaging.variables('s1', { order: 'o1', locale: 'ar' })
     assert.deepEqual(
       calls.map((c) => `${c.method} ${c.url}`),
       [
@@ -422,7 +422,7 @@ test.group('ff.messaging.templates', () => {
     })
     assert.equal(calls[3].headers['Idempotency-Key'], 'k1')
     assert.deepEqual(calls[6].params, { locale: 'ar' })
-    assert.deepEqual(calls[8].params, { order: 'o1' })
+    assert.deepEqual(calls[8].params, { order: 'o1', locale: 'ar' })
   })
 
   test('quick replies are read by position among all buttons', ({ assert }) => {
