@@ -179,10 +179,11 @@ export const CreateAccount = {
 /** Where linking an account by QR code stands (`GET accounts/:id/pairing`): `whatsapp_qr` or `telegram_user`. */
 export type AccountPairing = {
   /**
-   * `pairing` (waiting for a scan), `password_needed` (`telegram_user` with two-step verification:
+   * `pairing` (waiting for a scan), `code_needed` (`telegram_user` linked by phone number: ask for
+   * the login code, then `accounts.code`), `password_needed` (`telegram_user` with two-step verification:
    * ask for the password, then `accounts.password`), `connected` or `logged_out`.
    */
-  state: 'pairing' | 'password_needed' | 'connected' | 'logged_out'
+  state: 'pairing' | 'code_needed' | 'password_needed' | 'connected' | 'logged_out'
   /** The account's status. */
   status?: AccountStatus
   /** Raw QR payload to render as a QR code (`tg://login?token=…` for Telegram); it rotates: poll every 2 s. */
@@ -195,6 +196,8 @@ export type AccountPairing = {
   name?: string | null
   /** `telegram_user` while `state` is `password_needed`: the hint of the cloud password. */
   password_hint?: string | null
+  /** `telegram_user` while `state` is `code_needed`: where Telegram sent the login code. */
+  code_via?: 'app' | 'sms' | 'call' | null
 }
 
 /** What `accounts.connect` answers: the account and, for a QR number, its first pairing. */

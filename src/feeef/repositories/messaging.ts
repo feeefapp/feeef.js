@@ -418,13 +418,29 @@ export class MessagingAccountsRepository {
 
   /**
    * Where linking a QR number stands. With `phone` (country code, digits) it returns the `code`
-   * to type on the phone instead of a QR. Poll every 2 seconds while the QR is shown; on a
+   * to type on the phone instead of a QR; on a `telegram_user` Telegram sends a login code to the
+   * number instead (`state: 'code_needed'`, then `code`), and every call with `phone` sends a
+   * new one. Poll every 2 seconds while the QR is shown; on a
    * disconnected number it restarts the pairing.
    */
   async pairing(storeId: string, accountId: string, phone?: string): Promise<AccountPairing> {
     const digits = phone?.replace(/\D/g, '')
     const res = await this.client.get(`${base(storeId)}/accounts/${enc(accountId)}/pairing`, {
       params: query({ phone: digits }),
+    })
+    return res.data.data
+  }
+
+  /**
+   * Telegram login by phone number: sends the login `code` Telegram sent once the pairing `state`
+   * is `code_needed` (`telegram_user` only). Answers the pairing (`connected`, or
+   * `password_needed`). A wrong code is a 422 on `code` and the login stays open; an expired one
+   * is `messaging_connect_session_expired` (ask again with `pairing` and `phone`). Never stored
+   * or logged.
+   */
+  async code(storeId: string, accountId: string, code: string): Promise<AccountPairing> {
+    const res = await this.client.post(`${base(storeId)}/accounts/${enc(accountId)}/code`, {
+      code,
     })
     return res.data.data
   }

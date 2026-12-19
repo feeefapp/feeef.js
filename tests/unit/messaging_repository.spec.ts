@@ -383,6 +383,20 @@ test.group('ff.messaging.accounts', () => {
   })
 })
 
+test.group('ff.messaging.accounts phone login', () => {
+  test('a Telegram user asks for a code by phone number and sends it', async ({ assert }) => {
+    const { feeef, calls } = recorder({ data: { state: 'code_needed', code_via: 'sms' } })
+    const asked = await feeef.messaging.accounts.pairing('s1', 'acc_tu', '+213 770 00 00 01')
+    assert.equal(asked.state, 'code_needed')
+    assert.equal(asked.code_via, 'sms')
+    assert.equal(calls[0].url, '/stores/s1/messaging/accounts/acc_tu/pairing')
+    await feeef.messaging.accounts.code('s1', 'acc_tu', '12345')
+    assert.equal(calls[1].method, 'POST')
+    assert.equal(calls[1].url, '/stores/s1/messaging/accounts/acc_tu/code')
+    assert.deepEqual(calls[1].body, { code: '12345' })
+  })
+})
+
 test.group('ff.messaging.templates', () => {
   test('routes, filters and idempotency keys', async ({ assert }) => {
     const { feeef, calls } = recorder({ data: { id: 'm', status: 'queued' } })

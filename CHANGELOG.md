@@ -1,3 +1,7 @@
+# 0.23.0
+
+- Link a `telegram_user` account by phone number: `AccountPairing.state` `code_needed` with `code_via` (`app`, `sms`, `call`); `accounts.pairing(storeId, accountId, phone)` makes Telegram send the login code and `accounts.code(storeId, accountId, code)` finishes it (`connected`, or `password_needed` and `accounts.password`).
+
 # 0.22.0
 
 - Unified messaging templates (contract `docs/messaging/templates-model.md`), a breaking change: `ff.messaging.templates` (`list` with `account` / `conversation` viewpoint, `get`, `create(CreateTemplate)`, `submit`, `update`, `delete`, `presets`, `test`) and `ff.messaging.variables(storeId, orderId?)` (the catalog, plus that order's `values`). New types `MessagingTemplate`, `TemplatePart`, `TemplateVariable`, `MessagingVariable(s)`, `CreateTemplate` (kinds `whatsapp`, `message`, `sequence`), `TemplatePatch`, `TemplateFilters`, `TemplatePreset`, `TemplateReason`; `templateQuickReplies(template)` reads the quick-reply ids and `templateContent(template)` reads a stored WhatsApp template back as editable content.
