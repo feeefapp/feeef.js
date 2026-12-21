@@ -8,6 +8,13 @@ import {
   type ProductStatus,
 } from '../../core/entities/product.js'
 import type { LiteOrdersReport } from '../../core/entities/order.js'
+import type {
+  DigitalDelivery,
+  DigitalFile,
+  DigitalFileUpload,
+  ProductKeyState,
+  ProductKeysPage,
+} from '../../core/entities/digital.js'
 
 /**
  * Options for listing products
@@ -133,5 +140,103 @@ export class ProductRepository extends ModelRepository<
       `/stores/${storeId}/${this.resource}/${productId}/analytics/lor`
     )
     return res.data
+  }
+
+  // ── Digital products: private files + license key pool ──
+
+  private digitalPath(storeId: string, productId: string) {
+    return `/stores/${storeId}/${this.resource}/${productId}`
+  }
+
+  /** Step 1 of a file upload: a signed PUT URL (15 min). */
+  async createDigitalFileUpload(
+    storeId: string,
+    productId: string,
+    file: Omit<DigitalFile, 'id'>
+  ): Promise<DigitalFileUpload> {
+    const res = await this.client.post(
+      `${this.digitalPath(storeId, productId)}/digital/files`,
+      file
+    )
+    return res.data
+  }
+
+  /** Step 2: after the PUT, lists the file on the product. */
+  async confirmDigitalFile(
+    storeId: string,
+    productId: string,
+    file: DigitalFile
+  ): Promise<DigitalDelivery> {
+    const { id, ...body } = file
+    const res = await this.client.post(
+      `${this.digitalPath(storeId, productId)}/digital/files/${id}/confirm`,
+      body
+    )
+    return res.data.digital
+  }
+
+  /** Uploads a browser `File`/`Blob` straight to private storage, then confirms it. */
+  async uploadDigitalFile(
+    storeId: string,
+    productId: string,
+    file: Blob & { name: string }
+  ): Promise<DigitalDelivery> {
+    const meta = { name: file.name, size: file.size, mime: file.type || 'application/octet-stream' }
+    const upload = await this.createDigitalFileUpload(storeId, productId, meta)
+    const put = await fetch(upload.uploadUrl, {
+      method: upload.method,
+      headers: upload.headers,
+      body: file,
+    })
+    if (!put.ok) throw new Error(`Digital file upload failed (${put.status})`)
+    return this.confirmDigitalFile(storeId, productId, { id: upload.id, ...meta })
+  }
+
+  /** Short-lived (10 min) download URL of a product file. */
+  async digitalFileDownloadUrl(
+    storeId: string,
+    productId: string,
+    fileId: string
+  ): Promise<string> {
+    const res = await this.client.get(
+      `${this.digitalPath(storeId, productId)}/digital/files/${fileId}/download`
+    )
+    return res.data.url
+  }
+
+  async deleteDigitalFile(
+    storeId: string,
+    productId: string,
+    fileId: string
+  ): Promise<DigitalDelivery> {
+    const res = await this.client.delete(
+      `${this.digitalPath(storeId, productId)}/digital/files/${fileId}`
+    )
+    return res.data.digital
+  }
+
+  /** Masked pool codes + counts per state. */
+  async listKeys(
+    storeId: string,
+    productId: string,
+    params?: { state?: ProductKeyState; page?: number; limit?: number }
+  ): Promise<ProductKeysPage> {
+    const res = await this.client.get(`${this.digitalPath(storeId, productId)}/keys`, { params })
+    return res.data
+  }
+
+  /** Adds codes (one per item; blanks and duplicates are skipped). */
+  async importKeys(
+    storeId: string,
+    productId: string,
+    codes: string[]
+  ): Promise<{ added: number; skipped: number }> {
+    const res = await this.client.post(`${this.digitalPath(storeId, productId)}/keys`, { codes })
+    return res.data
+  }
+
+  /** Deletes an unused code. */
+  async deleteKey(storeId: string, productId: string, keyId: string): Promise<void> {
+    await this.client.delete(`${this.digitalPath(storeId, productId)}/keys/${keyId}`)
   }
 }

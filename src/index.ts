@@ -19,6 +19,7 @@ export * from './core/entities/pixel_events.js'
 /** Order custom fields contract v2 helpers (`customFields.visibleCustomFields`, …). */
 export * as customFields from './core/custom_fields.js'
 export * from './core/entities/product.js'
+export * from './core/entities/digital.js'
 export * from './core/entities/product_offer_policy.js'
 export * from './core/entities/attachment.js'
 export * from './core/entities/image_prompt_template.js'

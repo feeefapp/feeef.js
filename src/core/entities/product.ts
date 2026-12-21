@@ -2,6 +2,7 @@ import { type EmbaddedCategory } from '../embadded/category.js'
 import { type GoogleSheetsColumn, type StoreEntity } from './store.js'
 import { pixelCheckoutEvents, type PixelEventPlatform, type PixelEvents } from './pixel_events.js'
 import { type CategoryEntity } from './category.js'
+import { type DigitalDelivery, type DigitalDeliveryInput, type DigitalSummary } from './digital.js'
 
 export interface ProductEntity {
   id: string
@@ -83,6 +84,12 @@ export interface ProductEntity {
   status: ProductStatus
 
   type: ProductType
+
+  /** Digital deliverables (store members only; absent for shoppers). */
+  digital?: DigitalDelivery | null
+
+  /** What shoppers see of a digital product; null for other types. */
+  digitalSummary?: DigitalSummary | null
 
   verifiedAt: any | null
 
@@ -457,6 +464,7 @@ export interface ProductCreateInput {
   type?: ProductType
   decoration?: ProductDecoration
   integrationsData?: IntegrationsData
+  digital?: DigitalDeliveryInput | null
 }
 
 /**
@@ -490,6 +498,7 @@ export interface ProductUpdateInput {
   type?: ProductType
   decoration?: ProductDecoration
   integrationsData?: IntegrationsData
+  digital?: DigitalDeliveryInput | null
   /** Moderation (admin): ISO date to verify, null to unverify. */
   verifiedAt?: string | null
   /** Moderation (admin): ISO date to block, null to unblock. */
