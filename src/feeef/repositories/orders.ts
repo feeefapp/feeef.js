@@ -52,8 +52,42 @@ export interface OrderPaymentStatus {
     amount: number
     currency: string
     isPaid: boolean
+    /** Cloud deposit state while unpaid (`awaiting_review`, `needs_information`, `rejected`…). */
+    state?: string
+    /** Digital access page, only for the caller holding the deposit id. */
+    accessUrl?: string | null
   } | null
   order: { id: string; paymentStatus: string }
+}
+
+export interface DigitalAccessView {
+  order: { id: string; customerName: string | null }
+  store: { id: string; name: string }
+  revoked: boolean
+  /** Keys ran out at delivery: the store sends them later. */
+  pendingKeys: boolean
+  items: Array<{
+    productId: string
+    name: string
+    quantity: number
+    keys: string[]
+    files: Array<{ id: string; name: string; size: number; url: string; downloadsLeft: number }>
+    links: Array<{ label: string; url: string }>
+    /** Merchant Markdown with placeholders filled. */
+    instructions: string
+  }>
+}
+
+export interface OrderDigitalDelivery {
+  accessUrl: string | null
+  revoked: boolean
+  deliveredAt: string | null
+  items: Array<{
+    productId: string
+    name: string
+    keys: number
+    files: Array<{ id: string; name: string; downloadsLeft: number }>
+  }>
 }
 
 export interface SendOrderSchema {
@@ -265,10 +299,37 @@ export class OrderRepository extends ModelRepository<
     return res.data
   }
 
-  /** Payment state; re-checks Cloud when the order is not paid yet (use on the return page). */
-  async paymentStatus(orderId: string): Promise<OrderPaymentStatus> {
-    const res = await this.client.get(`/${this.resource}/${orderId}/payment/status`)
+  /**
+   * Payment state; re-checks Cloud when the order is not paid yet (use on the return page).
+   * Pass the checkout's `depositId` to get the digital access link once paid.
+   */
+  async paymentStatus(
+    orderId: string,
+    options: { deposit?: string } = {}
+  ): Promise<OrderPaymentStatus> {
+    const res = await this.client.get(`/${this.resource}/${orderId}/payment/status`, {
+      params: options.deposit ? { deposit: options.deposit } : undefined,
+    })
     return res.data
+  }
+
+  // ── Digital delivery ──
+
+  /** Buyer access page data, by the secret token of the access link (public). */
+  async digitalAccess(token: string): Promise<DigitalAccessView> {
+    const res = await this.client.get(`/digital/access/${encodeURIComponent(token)}`)
+    return res.data
+  }
+
+  /** Merchant: the buyer's access link of a delivered digital order (null before delivery). */
+  async digitalDelivery(storeId: string, orderId: string): Promise<OrderDigitalDelivery> {
+    const res = await this.client.get(`/stores/${storeId}/orders/${orderId}/digital`)
+    return res.data
+  }
+
+  /** Merchant: revoke the buyer's access page (keys, links and files stop showing). */
+  async revokeDigitalAccess(storeId: string, orderId: string): Promise<void> {
+    await this.client.post(`/stores/${storeId}/orders/${orderId}/digital/revoke`)
   }
 
   /**

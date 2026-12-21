@@ -132,3 +132,23 @@ test.group('OrderRepository shopper payment', () => {
     assert.deepEqual(calls[1].body, { returnUrl: 'https://s.feeef.store/thanks' })
   })
 })
+
+test.group('OrderRepository digital delivery', () => {
+  test('access view, merchant link, revoke, status with deposit', async ({ assert }) => {
+    const { feeef, calls } = recorder(() => ({ items: [] }))
+    await feeef.orders.digitalAccess('tok_1')
+    await feeef.orders.digitalDelivery('s1', 'o1')
+    await feeef.orders.revokeDigitalAccess('s1', 'o1')
+    await feeef.orders.paymentStatus('o1', { deposit: 'dep_1' })
+    assert.deepEqual(
+      calls.map((c) => `${c.method} ${c.url}`),
+      [
+        'GET /digital/access/tok_1',
+        'GET /stores/s1/orders/o1/digital',
+        'POST /stores/s1/orders/o1/digital/revoke',
+        'GET /orders/o1/payment/status',
+      ]
+    )
+    assert.deepEqual(calls[3].params, { deposit: 'dep_1' })
+  })
+})
