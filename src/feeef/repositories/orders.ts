@@ -29,6 +29,33 @@ export interface OrderModelTrackOptions {
  * **Do not** use `stateCode`, `cityCode`, or `address` — the API ignores them.
  * Use `shippingState`, `shippingCity`, `shippingAddress` respectively.
  */
+export interface OrderPaymentMethod {
+  id: 'cod' | 'cloud' | (string & {})
+  name: string
+  description?: string
+  type: 'cod' | 'online'
+  /** Provider slugs of the store's enabled Cloud connections (for logos). */
+  providers?: string[]
+}
+
+export interface OrderCheckout {
+  method: 'cloud'
+  checkoutUrl: string
+  depositId: string
+  sessionId: string
+}
+
+export interface OrderPaymentStatus {
+  payment: {
+    provider: 'feeef_cloud'
+    depositId: string
+    amount: number
+    currency: string
+    isPaid: boolean
+  } | null
+  order: { id: string; paymentStatus: string }
+}
+
 export interface SendOrderSchema {
   id?: string
   customerName?: string
@@ -215,6 +242,32 @@ export class OrderRepository extends ModelRepository<
    */
   async send(data: SendOrderSchema): Promise<OrderEntity> {
     const res = await this.client.post(`/${this.resource}/send`, data)
+    return res.data
+  }
+
+  // ── Shopper payment (public: guests pay their own order) ──
+
+  /** Methods the order can be paid with. Digital-only orders never offer cash on delivery. */
+  async paymentMethods(orderId: string): Promise<OrderPaymentMethod[]> {
+    const res = await this.client.get(`/${this.resource}/${orderId}/payment/methods`)
+    return res.data.methods
+  }
+
+  /**
+   * Starts the hosted Feeef Cloud checkout: send the shopper to `checkoutUrl`.
+   * `returnUrl` must be a page on the store's own origin (anything else falls back to feeef's page).
+   */
+  async checkout(
+    orderId: string,
+    options: { methodId?: string; returnUrl?: string } = {}
+  ): Promise<OrderCheckout> {
+    const res = await this.client.post(`/${this.resource}/${orderId}/payment/checkout`, options)
+    return res.data
+  }
+
+  /** Payment state; re-checks Cloud when the order is not paid yet (use on the return page). */
+  async paymentStatus(orderId: string): Promise<OrderPaymentStatus> {
+    const res = await this.client.get(`/${this.resource}/${orderId}/payment/status`)
     return res.data
   }
 

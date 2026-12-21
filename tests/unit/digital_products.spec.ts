@@ -106,3 +106,29 @@ test.group('ProductRepository digital', () => {
     assert.equal(`${calls[2].method} ${calls[2].url}`, `DELETE ${base}/keys/k1`)
   })
 })
+
+test.group('OrderRepository shopper payment', () => {
+  test('methods, checkout with a return page, status', async ({ assert }) => {
+    const { feeef, calls } = recorder((url) =>
+      url.endsWith('/methods')
+        ? { methods: [{ id: 'cloud', name: 'Online', type: 'online' }] }
+        : { method: 'cloud', checkoutUrl: 'https://pay.test/s', depositId: 'd', sessionId: 's' }
+    )
+    const methods = await feeef.orders.paymentMethods('o1')
+    const checkout = await feeef.orders.checkout('o1', {
+      returnUrl: 'https://s.feeef.store/thanks',
+    })
+    await feeef.orders.paymentStatus('o1')
+    assert.equal(methods[0].id, 'cloud')
+    assert.equal(checkout.checkoutUrl, 'https://pay.test/s')
+    assert.deepEqual(
+      calls.map((c) => `${c.method} ${c.url}`),
+      [
+        'GET /orders/o1/payment/methods',
+        'POST /orders/o1/payment/checkout',
+        'GET /orders/o1/payment/status',
+      ]
+    )
+    assert.deepEqual(calls[1].body, { returnUrl: 'https://s.feeef.store/thanks' })
+  })
+})
