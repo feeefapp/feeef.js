@@ -152,3 +152,24 @@ test.group('OrderRepository digital delivery', () => {
     assert.deepEqual(calls[3].params, { deposit: 'dep_1' })
   })
 })
+
+test.group('StoreCloudPaymentsRepository deposit review', () => {
+  test('list, approve, reject, ask for information', async ({ assert }) => {
+    const { feeef, calls } = recorder(() => ({ canReview: true, data: [], nextCursor: null }))
+    await feeef.storeCloudPayments.listDeposits('s1', { state: 'all' })
+    await feeef.storeCloudPayments.approveDeposit('s1', 'd1', { basis: 'ccp_statement' })
+    await feeef.storeCloudPayments.rejectDeposit('s1', 'd1', 'wrong amount')
+    await feeef.storeCloudPayments.requestDepositInformation('s1', 'd1', 'full receipt')
+    assert.deepEqual(
+      calls.map((c) => `${c.method} ${c.url}`),
+      [
+        'GET /stores/s1/payments/deposits',
+        'POST /stores/s1/payments/deposits/d1/approve',
+        'POST /stores/s1/payments/deposits/d1/reject',
+        'POST /stores/s1/payments/deposits/d1/request-information',
+      ]
+    )
+    assert.deepEqual(calls[0].params, { state: 'all' })
+    assert.deepEqual(calls[2].body, { reason: 'wrong amount' })
+  })
+})

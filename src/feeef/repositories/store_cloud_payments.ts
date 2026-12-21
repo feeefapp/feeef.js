@@ -116,4 +116,122 @@ export class StoreCloudPaymentsRepository {
     })
     return res.data
   }
+
+  // ── Manual payment review (BaridiMob, CCP, bank receipts) ──
+
+  private deposits(storeId: string) {
+    return `/stores/${encodeURIComponent(storeId)}/payments/deposits`
+  }
+
+  /** Deposits of store orders, `awaiting_review` by default. `canReview` false → reconnect. */
+  async listDeposits(
+    storeId: string,
+    options: { state?: StoreDepositState | 'all'; cursor?: string; limit?: number } = {}
+  ): Promise<{ canReview: boolean; data: StoreDeposit[]; nextCursor: string | null }> {
+    const res = await this.client.get(this.deposits(storeId), { params: options })
+    return res.data
+  }
+
+  /** One deposit with its proof list and past reviews. */
+  async getDeposit(storeId: string, depositId: string): Promise<StoreDepositDetail> {
+    const res = await this.client.get(`${this.deposits(storeId)}/${encodeURIComponent(depositId)}`)
+    return res.data
+  }
+
+  /** Proof file URL (fetch it with the same auth; never cached). */
+  depositEvidencePath(storeId: string, depositId: string, evidenceId: string): string {
+    return `${this.deposits(storeId)}/${encodeURIComponent(depositId)}/evidence/${encodeURIComponent(evidenceId)}`
+  }
+
+  /** Approve: Cloud credits it, the order is marked paid (digital orders are delivered). */
+  async approveDeposit(
+    storeId: string,
+    depositId: string,
+    input: { basis: StoreDepositBasis; note?: string }
+  ): Promise<StoreDepositDecisionResult> {
+    const res = await this.client.post(
+      `${this.deposits(storeId)}/${encodeURIComponent(depositId)}/approve`,
+      input
+    )
+    return res.data
+  }
+
+  /** Reject with a reason the buyer sees; held license keys go back. */
+  async rejectDeposit(
+    storeId: string,
+    depositId: string,
+    reason: string
+  ): Promise<StoreDepositDecisionResult> {
+    const res = await this.client.post(
+      `${this.deposits(storeId)}/${encodeURIComponent(depositId)}/reject`,
+      { reason }
+    )
+    return res.data
+  }
+
+  /** Ask the buyer for more information (a clearer receipt, the full reference…). */
+  async requestDepositInformation(
+    storeId: string,
+    depositId: string,
+    reason: string
+  ): Promise<StoreDepositDecisionResult> {
+    const res = await this.client.post(
+      `${this.deposits(storeId)}/${encodeURIComponent(depositId)}/request-information`,
+      { reason }
+    )
+    return res.data
+  }
+}
+
+export type StoreDepositState =
+  | 'awaiting_submission'
+  | 'awaiting_review'
+  | 'needs_information'
+  | 'credit_processing'
+  | 'credited'
+  | 'rejected'
+  | 'canceled'
+  | 'expired'
+  | 'credit_failed'
+
+export type StoreDepositBasis =
+  | 'bank_statement'
+  | 'ccp_statement'
+  | 'provider_portal'
+  | 'cash_receipt'
+  | 'wallet_history'
+  | 'blockchain_explorer'
+  | 'other'
+
+export interface StoreDepositOrder {
+  id: string
+  customerName: string | null
+  customerPhone: string | null
+  total: number
+  paymentStatus: string
+  digital: boolean
+}
+
+export interface StoreDeposit {
+  id: string
+  state: StoreDepositState
+  /** Micro-units string (1 DZD = 1 000 000). */
+  amount: string
+  currency: string
+  created_at?: string
+  order: StoreDepositOrder | null
+  [key: string]: unknown
+}
+
+export interface StoreDepositDetail extends StoreDeposit {
+  canReview: boolean
+  evidence: Array<{ id: string; [key: string]: unknown }>
+  reviews?: Array<{ decision: string; reason: string | null; reviewer: string; created_at: string }>
+}
+
+export interface StoreDepositDecisionResult {
+  deposit: StoreDeposit
+  order: StoreDepositOrder | null
+  /** `marked_paid` when the approval paid the order now; null otherwise (the webhook follows). */
+  outcome: string | null
 }
