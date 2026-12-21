@@ -327,6 +327,11 @@ export class OrderRepository extends ModelRepository<
     return res.data
   }
 
+  /** Merchant: send the purchase email again (keys, links, instructions, access link). */
+  async resendDigitalEmail(storeId: string, orderId: string): Promise<void> {
+    await this.client.post(`/stores/${storeId}/orders/${orderId}/digital/resend`)
+  }
+
   /** Merchant: revoke the buyer's access page (keys, links and files stop showing). */
   async revokeDigitalAccess(storeId: string, orderId: string): Promise<void> {
     await this.client.post(`/stores/${storeId}/orders/${orderId}/digital/revoke`)

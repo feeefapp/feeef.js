@@ -140,6 +140,7 @@ test.group('OrderRepository digital delivery', () => {
     await feeef.orders.digitalDelivery('s1', 'o1')
     await feeef.orders.revokeDigitalAccess('s1', 'o1')
     await feeef.orders.paymentStatus('o1', { deposit: 'dep_1' })
+    await feeef.orders.resendDigitalEmail('s1', 'o1')
     assert.deepEqual(
       calls.map((c) => `${c.method} ${c.url}`),
       [
@@ -147,6 +148,7 @@ test.group('OrderRepository digital delivery', () => {
         'GET /stores/s1/orders/o1/digital',
         'POST /stores/s1/orders/o1/digital/revoke',
         'GET /orders/o1/payment/status',
+        'POST /stores/s1/orders/o1/digital/resend',
       ]
     )
     assert.deepEqual(calls[3].params, { deposit: 'dep_1' })
