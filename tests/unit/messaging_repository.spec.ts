@@ -102,6 +102,23 @@ test.group('ff.messaging.conversations', () => {
     assert.deepEqual(calls[8].body, { up_to: 'mmsg_5' })
   })
 
+  test('delete and presence routes', async ({ assert }) => {
+    const { feeef, calls } = recorder({})
+    const c = feeef.messaging.conversations
+    await c.deleteMessage('s1', 'cvs_1', 'mmsg_1')
+    await c.deleteMessage('s1', 'cvs_1', 'mmsg_1', { everyone: true })
+    await c.presence('s1', 'cvs_1')
+    const thread = '/stores/s1/messaging/conversations/cvs_1'
+    assert.deepEqual(
+      calls.map((call) => [call.method, call.url, call.params]),
+      [
+        ['DELETE', `${thread}/messages/mmsg_1`, { for: 'me' }],
+        ['DELETE', `${thread}/messages/mmsg_1`, { for: 'everyone' }],
+        ['GET', `${thread}/presence`, undefined],
+      ]
+    )
+  })
+
   test('send posts the reply as given; the SDK never adds an actor', async ({ assert }) => {
     const { feeef, calls } = recorder({ id: 'mmsg_1' })
     await feeef.messaging.conversations.send(

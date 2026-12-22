@@ -50,12 +50,25 @@ export type AccountCapabilities = {
   media: Partial<Record<MediaKind, MediaRule>>
   /** `null` = no reactions; an empty `emojis` = any emoji. */
   reactions: { emojis: string[] } | null
+  /** Deleting for the contact too; `null` = only from the store's inbox (every account). */
+  delete: DeleteCapability | null
+  /** Whether it can tell if the contact is online. */
+  presence: boolean
   /** Whether a message can quote another (`reply_to`). */
   replies: boolean
   /** Whether it takes `native` content and `accounts.call`. */
   native: boolean
   pacing: boolean
   templates: 'required_outside_window' | 'optional' | 'none'
+}
+
+/** `everyone`: the account can delete for the contact too. */
+export type DeleteCapability = {
+  everyone: boolean
+  /** How long after sending; `null` = no limit. */
+  hours: number | null
+  /** Whether it may also delete the contact's own messages. */
+  inbound: boolean
 }
 
 /** The account a conversation or message belongs to, in the one shape every view uses. */
@@ -441,6 +454,21 @@ export type ThreadSendInput = {
 /** A reaction on a message: at most one per side; `actor` says who of the team. */
 export type MessageReaction = { by: 'contact' | 'business'; emoji: string; actor?: string | null }
 
+/** A message deleted for everyone: the row stays in the thread, its `content` is `null`. */
+export type MessageDeletion = {
+  for: 'everyone'
+  at: string
+  /** `user:<id>`, `business` or `contact`. */
+  by: string
+}
+
+/** Whether the contact is online. `recently` and the like read as `offline` with no time. */
+export type ContactPresence = {
+  object: 'messaging.presence'
+  state: 'online' | 'offline' | 'typing' | 'unknown'
+  last_seen_at: string | null
+}
+
 /** The message a reply answers, short enough to draw above it. */
 export type MessageQuote = {
   id: string
@@ -500,6 +528,8 @@ export type InboxMessage = {
   quote?: MessageQuote | null
   actor: string | null
   reactions: MessageReaction[]
+  /** Set once it was deleted for everyone. */
+  deleted?: MessageDeletion | null
   metadata: Record<string, unknown>
   buttons_context: Record<string, unknown> | null
   error: { code?: string; message?: string } | null

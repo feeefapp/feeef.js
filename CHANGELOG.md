@@ -1,3 +1,8 @@
+# 0.25.0
+
+- Delete messages: `conversations.deleteMessage(storeId, id, messageId, { everyone })`; `InboxMessage.deleted` (`MessageDeletion`) and `AccountCapabilities.delete` (`DeleteCapability`).
+- Contact presence: `conversations.presence(storeId, id)` (`ContactPresence`) and `AccountCapabilities.presence`.
+
 # 0.24.0
 
 - Files in messages: `ff.messaging.files.send(storeId, file, options)` sends a file in 512 KB parts through feeef and resumes with only the missing parts (`ResumableUpload`: progress, cancel); `files.read` reads a file, or a range of it. `MediaContent.info` (`MediaInfo`) has the size, duration, waveform and a tiny preview.

@@ -6,6 +6,7 @@ import type {
   ConnectedAccount,
   ConsentInput,
   ContactFilters,
+  ContactPresence,
   Conversation,
   ConversationActivity,
   ConversationCountGroup,
@@ -182,6 +183,29 @@ export class ConversationsRepository {
       { emoji },
       headers(options)
     )
+    return res.data
+  }
+
+  /**
+   * Removes a message from the store's inbox; with `everyone`, for the contact too (accounts whose
+   * `capabilities.delete` allows it), leaving a `deleted` tombstone in the thread.
+   */
+  async deleteMessage(
+    storeId: string,
+    id: string,
+    messageId: string,
+    options: { everyone?: boolean } = {}
+  ): Promise<InboxMessage> {
+    const res = await this.client.delete(
+      `${base(storeId)}/conversations/${enc(id)}/messages/${enc(messageId)}`,
+      { params: { for: options.everyone ? 'everyone' : 'me' } }
+    )
+    return res.data
+  }
+
+  /** Whether the contact is online: ask only while the thread is open (about every 25 s). */
+  async presence(storeId: string, id: string): Promise<ContactPresence> {
+    const res = await this.client.get(`${base(storeId)}/conversations/${enc(id)}/presence`)
     return res.data
   }
 
