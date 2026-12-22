@@ -37,6 +37,7 @@ import type {
   TemplatePatch,
   TemplatePreset,
 } from '../../core/entities/messaging.js'
+import { MessagingFilesRepository } from './messaging_files.js'
 import type { RealtimeCrudEvent } from '../../realtime/crud_event.js'
 
 /** Page options of a thread's message, note or timeline list. */
@@ -166,6 +167,22 @@ export class ConversationsRepository {
     return (body.results ?? []).flatMap((r: { message?: InboxMessage | null }) =>
       r.message ? [r.message] : []
     )
+  }
+
+  /** The store's reaction on a message: one emoji its account takes, or `''` to remove it. */
+  async react(
+    storeId: string,
+    id: string,
+    messageId: string,
+    emoji: string,
+    options?: InboxWriteOptions
+  ): Promise<InboxMessage> {
+    const res = await this.client.post(
+      `${base(storeId)}/conversations/${enc(id)}/messages/${enc(messageId)}/reactions`,
+      { emoji },
+      headers(options)
+    )
+    return res.data
   }
 
   /** Marks the inbound messages read, all or up to `upTo` (`mmsg_…`). */
@@ -467,6 +484,20 @@ export class MessagingAccountsRepository {
   }
 
   /**
+   * The platform's own API as this account, for what the common schema lacks
+   * (`capabilities.native`): a Bot API method (`getChat`), or `GET`/`POST` with a Graph API `path`
+   * on WhatsApp Business. Messages go through `conversations.send`.
+   */
+  async call(
+    storeId: string,
+    accountId: string,
+    input: { method: string; path?: string; payload?: Record<string, unknown> }
+  ): Promise<unknown> {
+    const res = await this.client.post(`${base(storeId)}/accounts/${enc(accountId)}/call`, input)
+    return res.data.data?.result
+  }
+
+  /**
    * "Connect with Facebook" (WhatsApp Embedded Signup): a page URL, valid 20 minutes, to open in a
    * browser; the merchant signs in there and the page connects the number. Reload `list` afterwards.
    */
@@ -576,6 +607,7 @@ export class MessagingRepository {
   readonly notes: NotesRepository
   readonly contacts: ContactsRepository
   readonly messages: InboxMessagesRepository
+  readonly files: MessagingFilesRepository
   readonly batch: MessagingBatchRepository
   readonly spend: MessagingSpendRepository
   readonly accounts: MessagingAccountsRepository
@@ -586,6 +618,7 @@ export class MessagingRepository {
     this.notes = new NotesRepository(client)
     this.contacts = new ContactsRepository(client)
     this.messages = new InboxMessagesRepository(client)
+    this.files = new MessagingFilesRepository(client)
     this.batch = new MessagingBatchRepository(client)
     this.spend = new MessagingSpendRepository(client)
     this.accounts = new MessagingAccountsRepository(client)

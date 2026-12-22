@@ -1,3 +1,10 @@
+# 0.24.0
+
+- Files in messages: `ff.messaging.files.send(storeId, file, options)` sends a file in 512 KB parts through feeef and resumes with only the missing parts (`ResumableUpload`: progress, cancel); `files.read` reads a file, or a range of it. `MediaContent.info` (`MediaInfo`) has the size, duration, waveform and a tiny preview.
+- Reactions and replies: `conversations.react`, `InboxMessage.reactions` (`MessageReaction`) and `quote` (`MessageQuote`).
+- `AccountCapabilities` says what an account carries: `media` (`MediaRule` per `MediaKind`), `reactions`, `replies`, `native`. **Breaking:** `max_sizes` is gone, read `media[kind].max_bytes`.
+- A platform's own API: `platform` options on a send, and `accounts.call`.
+
 # 0.23.0
 
 - Link a `telegram_user` account by phone number: `AccountPairing.state` `code_needed` with `code_via` (`app`, `sms`, `call`); `accounts.pairing(storeId, accountId, phone)` makes Telegram send the login code and `accounts.code(storeId, accountId, code)` finishes it (`connected`, or `password_needed` and `accounts.password`).

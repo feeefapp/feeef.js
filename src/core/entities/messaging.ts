@@ -34,6 +34,11 @@ export type AccountStatus = 'connecting' | 'connected' | 'restricted' | 'disconn
 /** What the user must do to bring an account back: scan again, or reconnect it. */
 export type AccountFix = 'rescan' | 'reconnect'
 
+/** The files of one kind an account takes: the largest in bytes, and the MIME types (`[]` = any). */
+export type MediaRule = { max_bytes: number; types: string[] }
+
+export type MediaKind = 'image' | 'video' | 'audio' | 'voice' | 'document' | 'sticker'
+
 /** What an account can do, per kind (Cloud publishes it; never hard-code "WhatsApp needs a template"). */
 export type AccountCapabilities = {
   start: 'free' | 'template' | 'customer_first'
@@ -41,7 +46,14 @@ export type AccountCapabilities = {
   content: string[]
   voice: boolean
   interactive: boolean
-  max_sizes: Record<string, number>
+  /** The files it takes; a kind that is absent cannot be sent. */
+  media: Partial<Record<MediaKind, MediaRule>>
+  /** `null` = no reactions; an empty `emojis` = any emoji. */
+  reactions: { emojis: string[] } | null
+  /** Whether a message can quote another (`reply_to`). */
+  replies: boolean
+  /** Whether it takes `native` content and `accounts.call`. */
+  native: boolean
   pacing: boolean
   templates: 'required_outside_window' | 'optional' | 'none'
 }
@@ -294,6 +306,8 @@ export type Conversation = {
   /** When the WhatsApp 24-hour window closes (or closed); `null` on accounts without a window. */
   window_expires_at: string | null
   can_send: CanSend
+  /** What its account carries (files, reactions, replies); only on `conversations.get`. */
+  capabilities?: AccountCapabilities
   last_message: ConversationLastMessage | null
   last_inbound_at: string | null
   unread_inbound: number
@@ -382,8 +396,36 @@ export type TemplateContent = {
   header_media?: string | null
 }
 
-/** Content a reply carries (Cloud's message content model: `text`, `image`, `template`, …). */
-export type MessageContent = TemplateContent | { type: string; [key: string]: unknown }
+/** What is known of a file without downloading it. */
+export type MediaInfo = {
+  size?: number | null
+  mime_type?: string | null
+  /** Voice, audio and video. */
+  duration_ms?: number | null
+  /** Voice notes: up to 100 bars of 0–31. */
+  waveform?: number[] | null
+  /** Pictures and videos, as displayed. */
+  width?: number | null
+  height?: number | null
+  /** A tiny blurred JPEG, base64. */
+  preview?: string | null
+}
+
+/** A picture, video, voice note or file: `media` from `files.send`, or a public `url`. */
+export type MediaContent = {
+  type: 'media'
+  kind: MediaKind
+  media?: string | null
+  url?: string | null
+  caption?: string | null
+  filename?: string | null
+  /** Filled by the server. */
+  info?: MediaInfo | null
+}
+
+/** Content a reply carries (Cloud's message content model: `text`, `media`, `template`, …). */
+export type MessageContent =
+  TemplateContent | MediaContent | { type: string; [key: string]: unknown }
 
 export type ThreadSendInput = {
   content: MessageContent
@@ -392,6 +434,50 @@ export type ThreadSendInput = {
   refs?: InboxRef[]
   purpose?: 'transactional' | 'marketing'
   expires_in_seconds?: number
+  /** Options of one platform's own API, by account kind (`{telegram_bot: {disable_notification: true}}`). */
+  platform?: Partial<Record<AccountKind, Record<string, unknown>>>
+}
+
+/** A reaction on a message: at most one per side; `actor` says who of the team. */
+export type MessageReaction = { by: 'contact' | 'business'; emoji: string; actor?: string | null }
+
+/** The message a reply answers, short enough to draw above it. */
+export type MessageQuote = {
+  id: string
+  direction: 'inbound' | 'outbound'
+  actor?: string | null
+  content?: MessageContent | null
+}
+
+/** Where a file sent in parts stands. */
+export type FileUpload = {
+  /** `mup_…` */
+  id: string
+  object: 'messaging.upload'
+  kind: MediaKind
+  filename?: string | null
+  size: number
+  /** Bytes of each part; the last one is what remains. */
+  part_size: number
+  parts: number
+  /** Parts the server does not have yet, from 0. */
+  missing: number[]
+  media?: string | null
+  expires_at: string
+}
+
+/** A stored file, ready to send. */
+export type StoredFile = {
+  /** `med_…` */
+  id: string
+  object: 'messaging.media'
+  kind: MediaKind
+  mime_type: string
+  size: number
+  filename?: string | null
+  info?: MediaInfo | null
+  expires_at: string
+  created_at: string
 }
 
 export type InboxMessage = {
@@ -410,8 +496,10 @@ export type InboxMessage = {
   purpose: string
   channels: string[]
   reply_to: string | null
+  /** The message `reply_to` names, whether or not its page is loaded. */
+  quote?: MessageQuote | null
   actor: string | null
-  reactions: unknown
+  reactions: MessageReaction[]
   metadata: Record<string, unknown>
   buttons_context: Record<string, unknown> | null
   error: { code?: string; message?: string } | null
