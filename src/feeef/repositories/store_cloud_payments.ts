@@ -15,6 +15,10 @@ export interface StoreCloudPayments {
   project: { id: number; name: string | null; consoleUrl: string } | null
   /** `pcn_` ids the storefront offers, in order. */
   enabledConnectionIds?: string[]
+  /** Manual methods (BaridiMob, CCP…) published in the Cloud project, all offered at checkout. */
+  manualMethods?: { key: string; kind: string; name: string }[]
+  /** False: reconnect to accept manual methods (feeef must review their receipts). */
+  canReview?: boolean
   connectedAt?: string | null
 }
 
