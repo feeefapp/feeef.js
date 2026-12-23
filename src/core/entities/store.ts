@@ -1293,6 +1293,22 @@ export interface SecurityMinTimeOption extends SecurityRule {
 export interface SecurityCountriesOption extends SecurityRule {
   allowed: string[] | null
   blocked: string[]
+  /** With `block` only: also hide the store's pages from these visitors. */
+  page?: boolean
+}
+
+/** "Data centre or VPN": servers, clouds, VPNs and Tor. */
+export interface SecurityNetworkOption extends SecurityRule {
+  /** With `block` only: also hide the store's pages from these visitors. */
+  page?: boolean
+}
+
+/** Crawlers that may open the store while a rule hides its pages (`page`). */
+export interface SecurityCrawlersOption {
+  /** Search engines (Google, Bing…). Off: the store is also `noindex`. */
+  search?: boolean
+  /** Ad reviewers and link previews (Meta, TikTok, WhatsApp…). */
+  ads?: boolean
 }
 
 /** Traffic source allow / block lists (e.g. `['ads']`, `['direct']`). */
@@ -1321,8 +1337,18 @@ export interface SecurityOptions {
    * not accepted.
    */
   visit?: SecurityRule | null
+  /** A hidden trap field was filled, or the browser is automated (Feeef Cloud Guard only). */
+  bots?: SecurityRule | null
+  /** The visitor's bot score is at least `min` (Feeef Cloud Guard only). */
+  botScore?: (SecurityRule & { min: number }) | null
+  /** The visitor uses a data centre, cloud, VPN or Tor network (Feeef Cloud Guard only). */
+  hostingNetwork?: SecurityNetworkOption | null
+  /** A short automatic browser check from `minScore` up (Feeef Cloud Guard only). */
+  challenge?: { active: boolean; minScore: number } | null
   countries?: SecurityCountriesOption | null
   sources?: SecuritySourcesOption | null
+  /** Let through while a rule hides the store's pages (default: all of them). */
+  crawlers?: SecurityCrawlersOption | null
 }
 
 /**

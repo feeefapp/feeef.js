@@ -1,3 +1,7 @@
+# 0.26.0
+
+- Order protection can hide the store's pages, not only refuse the order: `countries.page`, `hostingNetwork.page` (`SecurityNetworkOption`) and `crawlers` (`SecurityCrawlersOption`: `search`, `ads`). `SecurityOptions` now also types `bots`, `botScore`, `hostingNetwork` and `challenge`.
+
 # 0.25.0
 
 - Delete messages: `conversations.deleteMessage(storeId, id, messageId, { everyone })`; `InboxMessage.deleted` (`MessageDeletion`) and `AccountCapabilities.delete` (`DeleteCapability`).
